@@ -72,6 +72,7 @@ type Run struct {
 type Listener struct {
 	scorer Scorer
 	opt    ListenOptions
+	shape  Shape
 	win    *Windower
 	open   map[string]*Run
 	// clock is the wall time of the sound's first sample, as the latest Feed
@@ -84,7 +85,8 @@ func NewListener(s Scorer, o ListenOptions) *Listener {
 	if o.Floor <= 0 {
 		o.Floor = DefaultFloor
 	}
-	return &Listener{scorer: s, opt: o, win: NewWindower(), open: map[string]*Run{}}
+	shape := ShapeOf(s)
+	return &Listener{scorer: s, opt: o, shape: shape, win: shape.windower(), open: map[string]*Run{}}
 }
 
 // Feed takes the next samples (32 kHz mono in [-1, 1]) and returns the runs
@@ -162,7 +164,7 @@ func (l *Listener) window(ctx context.Context, start int, w []float32, closed *[
 	// Every window goes through here, so a run that is not heard in this one
 	// (a skipped window included) is over.
 	heard := make(map[string]bool, len(res.Hits))
-	to := res.From + duration(Window)
+	to := res.From + duration(l.shape.Window)
 	for _, h := range res.Hits {
 		heard[h.ID] = true
 		r := l.open[h.ID]

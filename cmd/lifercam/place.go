@@ -143,12 +143,7 @@ func (w *where) Place() *birdid.Place {
 // waiting for a yes with a sound. With a country and no state (or no table for
 // the state) the country's list decides. With no place nothing is left out.
 func (w *where) HeardHere(id string) bool {
-	p := w.Place()
-	if recorded, known := p.Recorded(id); known {
-		return recorded
-	}
-	listed, known := p.Listed(id)
-	return !known || listed
+	return sound.HeardHere(w.Place(), id)
 }
 
 // HeardFloor is how sure the sound model must be of a species here this
@@ -156,11 +151,7 @@ func (w *where) HeardHere(id string) bool {
 // (sound.RareFloor). Without a table for the state and month it is the usual
 // floor for every species.
 func (w *where) HeardFloor(id string) float64 {
-	share, known := w.Place().MonthShare(id)
-	if !known {
-		return sound.DefaultFloor
-	}
-	return sound.RareFloor(share)
+	return sound.HeardFloor(w.Place(), id)
 }
 
 // Note says what the place is, "" for none.

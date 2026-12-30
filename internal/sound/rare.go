@@ -24,3 +24,34 @@ func RareFloor(share float64) float64 {
 	}
 	return max(DefaultFloor, RareShare/(RareShare+share))
 }
+
+// PlaceData is what the place rules ask of a place: what *birdid.Place is. A
+// nil *birdid.Place answers that nothing is known.
+type PlaceData interface {
+	Recorded(id string) (recorded, known bool)
+	Listed(id string) (listed, known bool)
+	MonthShare(id string) (share float64, known bool)
+}
+
+// HeardHere says whether a species can be heard in a place at all, whichever
+// model heard it. A species with no record in the state is left out: there is
+// no waiting for a yes with a sound. With a country and no state (or no table
+// for the state) the country's list decides. With no place nothing is left out.
+func HeardHere(p PlaceData, id string) bool {
+	if recorded, known := p.Recorded(id); known {
+		return recorded
+	}
+	listed, known := p.Listed(id)
+	return !known || listed
+}
+
+// HeardFloor is how sure a model must be of a species in a place this month:
+// more than usual for a bird that is rare in the state in this month
+// (RareFloor). Without a table for the state and month it is the usual floor.
+func HeardFloor(p PlaceData, id string) float64 {
+	share, known := p.MonthShare(id)
+	if !known {
+		return DefaultFloor
+	}
+	return RareFloor(share)
+}

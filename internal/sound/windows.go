@@ -20,19 +20,46 @@ const (
 	TargetPeak = 0.25
 )
 
+// Shape is how one model wants a sound cut, in samples of 32 kHz mono.
+type Shape struct{ Window, Hop int }
+
+var (
+	// PerchShape is Perch 2.0's: 5 s windows, one every 2.5 s.
+	PerchShape = Shape{Window, Hop}
+	// V3Shape is that of the second model (v3.go): 3 s windows, the length it
+	// is most accurate on, one every 1.5 s. Half a window is the overlap Perch
+	// has: a call cut by one window's edge is whole in the next, and a longer
+	// hop would not give that.
+	V3Shape = Shape{3 * SampleRate, 3 * SampleRate / 2}
+)
+
+// shaped is a Scorer that does not take Perch's windows.
+type shaped interface{ Shape() Shape }
+
+// ShapeOf is how a Scorer wants its windows: PerchShape unless it says.
+func ShapeOf(s Scorer) Shape {
+	if x, ok := s.(shaped); ok {
+		return x.Shape()
+	}
+	return PerchShape
+}
+
 // WindowStarts returns where the windows of a finished sound of length
 // samples begin: full windows every Hop; one more taken from the end when
 // more than TailMin is left over; and for a sound shorter than one window, a
 // single window at 0 that is padded with zeros.
-func WindowStarts(length int) []int {
+func WindowStarts(length int) []int { return PerchShape.Starts(length) }
+
+// Starts is WindowStarts for this shape.
+func (s Shape) Starts(length int) []int {
 	var out []int
 	start := 0
-	for start+Window <= length {
+	for start+s.Window <= length {
 		out = append(out, start)
-		start += Hop
+		start += s.Hop
 	}
-	if len(out) == 0 || (start < length && length-(start-Hop+Window) > TailMin) {
-		out = append(out, max(length-Window, 0))
+	if len(out) == 0 || (start < length && length-(start-s.Hop+s.Window) > TailMin) {
+		out = append(out, max(length-s.Window, 0))
 	}
 	return out
 }
@@ -62,19 +89,22 @@ func Peak(w []float32) float32 {
 }
 
 // Windower cuts sound that arrives in pieces into windows, keeping only the
-// newest Window samples. Add gives the full windows of both a file and an
+// newest window of samples. Add gives the full windows of both a file and an
 // endless stream; Tail, at the end of a file only, gives the last window of
 // the file rules.
 type Windower struct {
-	ring  []float32 // the newest Window samples, circular
+	shape Shape
+	ring  []float32 // the newest shape.Window samples, circular
 	total int       // samples added since the start or the last Reset
 	next  int       // full windows given so far
 	cut   []float32 // the window handed out
 }
 
-// NewWindower makes an empty Windower.
-func NewWindower() *Windower {
-	return &Windower{ring: make([]float32, Window), cut: make([]float32, Window)}
+// NewWindower makes an empty Windower of Perch's shape.
+func NewWindower() *Windower { return PerchShape.windower() }
+
+func (s Shape) windower() *Windower {
+	return &Windower{shape: s, ring: make([]float32, s.Window), cut: make([]float32, s.Window)}
 }
 
 // Total is how many samples have been added.
@@ -86,16 +116,16 @@ func (w *Windower) Total() int { return w.total }
 // and is returned; the samples after that window are dropped.
 func (w *Windower) Add(samples []float32, emit func(start int, window []float32) error) error {
 	for len(samples) > 0 {
-		end := w.next*Hop + Window
-		pos := w.total % Window
-		n := min(len(samples), end-w.total, Window-pos)
+		end := w.next*w.shape.Hop + w.shape.Window
+		pos := w.total % w.shape.Window
+		n := min(len(samples), end-w.total, w.shape.Window-pos)
 		copy(w.ring[pos:], samples[:n])
 		samples = samples[n:]
 		w.total += n
 		if w.total == end {
-			start := w.next * Hop
+			start := w.next * w.shape.Hop
 			w.next++
-			if err := emit(start, w.newest(Window)); err != nil {
+			if err := emit(start, w.newest(w.shape.Window)); err != nil {
 				return err
 			}
 		}
@@ -105,7 +135,7 @@ func (w *Windower) Add(samples []float32, emit func(start int, window []float32)
 
 // Tail calls emit for the window the end of a file still owes, if any: the
 // whole of a file shorter than one window, padded with zeros, or the last
-// Window samples when more than TailMin is left after the last full window.
+// window of samples when more than TailMin is left after the last full window.
 // An empty file gives nothing.
 func (w *Windower) Tail(emit func(start int, window []float32) error) error {
 	if w.total == 0 {
@@ -114,8 +144,8 @@ func (w *Windower) Tail(emit func(start int, window []float32) error) error {
 	if w.next == 0 {
 		return emit(0, w.newest(w.total))
 	}
-	if left := w.total - ((w.next-1)*Hop + Window); left > TailMin {
-		return emit(w.total-Window, w.newest(Window))
+	if left := w.total - ((w.next-1)*w.shape.Hop + w.shape.Window); left > TailMin {
+		return emit(w.total-w.shape.Window, w.newest(w.shape.Window))
 	}
 	return nil
 }
@@ -123,10 +153,10 @@ func (w *Windower) Tail(emit func(start int, window []float32) error) error {
 // Reset starts a new sound.
 func (w *Windower) Reset() { w.total, w.next = 0, 0 }
 
-// newest copies the last n samples (n <= Window, n <= total) into the front
+// newest copies the last n samples (n <= shape.Window, n <= total) into the front
 // of a window and zeros the rest.
 func (w *Windower) newest(n int) []float32 {
-	from := (w.total - n) % Window
+	from := (w.total - n) % w.shape.Window
 	k := copy(w.cut[:n], w.ring[from:])
 	copy(w.cut[k:n], w.ring)
 	clear(w.cut[n:])

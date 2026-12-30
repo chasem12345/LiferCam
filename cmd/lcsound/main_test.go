@@ -30,7 +30,7 @@ func TestAFileIsDecodedTo32kHzMonoInPieces(t *testing.T) {
 		t.Fatalf("%v: %s", err, out)
 	}
 	total, pieces := 0, 0
-	err = decode(context.Background(), path, func(x []float32) error {
+	err = decode(context.Background(), path, "", func(x []float32) error {
 		total, pieces = total+len(x), pieces+1
 		return nil
 	})
@@ -45,7 +45,7 @@ func TestAFileIsDecodedTo32kHzMonoInPieces(t *testing.T) {
 func TestAFileWithoutSoundOrMissingIsAnError(t *testing.T) {
 	needFFmpeg(t)
 	none := func([]float32) error { return nil }
-	if err := decode(context.Background(), filepath.Join(t.TempDir(), "no.wav"), none); err == nil {
+	if err := decode(context.Background(), filepath.Join(t.TempDir(), "no.wav"), "", none); err == nil {
 		t.Error("a missing file was decoded")
 	}
 }
@@ -108,7 +108,7 @@ func TestScoresAgreeWithThePythonReference(t *testing.T) {
 	var got []sound.WindowResult
 	l := sound.NewListener(m, sound.ListenOptions{OnWindow: func(w sound.WindowResult) { got = append(got, w) }})
 	total := 0
-	if err := decode(context.Background(), ref.File, func(x []float32) error {
+	if err := decode(context.Background(), ref.File, "", func(x []float32) error {
 		total += len(x)
 		_, err := l.Feed(context.Background(), x, time.Time{})
 		return err
@@ -143,4 +143,28 @@ func TestScoresAgreeWithThePythonReference(t *testing.T) {
 		t.Logf("window %2d  go %s %.6f  python %s %.6f", i, top[0].ID, top[0].P, w.Top[0][0], w.Top[0][1])
 	}
 	t.Logf("top-1 the same in %d of %d windows; largest difference over %d scores %.2g", sameTop, len(got), compared, worst)
+}
+
+func TestAFilterChainWorksOnTheSoundBeforeItIsResampled(t *testing.T) {
+	needFFmpeg(t)
+	path := filepath.Join(t.TempDir(), "tone.wav")
+	out, err := exec.Command("ffmpeg", "-v", "error", "-f", "lavfi", "-i", "sine=frequency=50:sample_rate=16000:duration=3", path).CombinedOutput()
+	if err != nil {
+		t.Fatalf("%v: %s", err, out)
+	}
+	peak := func(filter string) float32 {
+		var p float32
+		var all []float32
+		if err := decode(context.Background(), path, filter, func(x []float32) error { all = append(all, x...); return nil }); err != nil {
+			t.Fatal(err)
+		}
+		p = sound.Peak(all[sound.SampleRate:])
+		return p
+	}
+	if plain, cut := peak(""), peak("highpass=f=1000"); cut > plain/20 {
+		t.Fatalf("a 50 Hz tone peaks at %v, high-passed at %v", plain, cut)
+	}
+	if args := ffmpegArgs("a.wav", "highpass=f=150"); !slices.Contains(args, "highpass=f=150,aresample=32000,aformat=sample_fmts=s16:channel_layouts=mono") {
+		t.Fatal(args)
+	}
 }

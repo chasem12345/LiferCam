@@ -208,6 +208,48 @@ then the time per window, the wall time and this process's peak memory.
 `-allow` is a text file of species ids, one a line. `-csv` has one row per
 window and species with `p >= 0.1`.
 
+More flags, for measuring:
+
+- `-places <places.pack> -labels <picture models folder> -country US
+  -state US-OK -month 12` filters by the place as the live program does (the
+  two rules above: `sound.HeardHere`, `sound.HeardFloor`). With it a species'
+  floor is never under 0.5, whatever `-floor` says.
+- `-filter "highpass=f=150"` puts an ffmpeg `-af` chain before the resampling
+  to 32 kHz mono. The live program applies no filter.
+- `-windows out.jsonl` writes one line a window: its times, peak, the model's
+  time and the best `-windows-top` species with p and the floor each needs, so
+  two runs can be compared window by window.
+- `-noise file...` (no model needed, takes `-filter` too) measures the quietest
+  tenth of a recording, second by second: third-octave band levels, standing
+  tones and mains hum at 60 Hz and its harmonics.
+
+## A second model, on the bench only
+
+`lcsound -model birdnet3 -models <folder>` scores with the BirdNET+ V3.0 model
+(Apache-2.0, K. Lisa Yang Center / TU Chemnitz; Zenodo record 24362980, version
+3.0.1). The live program does not use it and no image ships it. Its
+acceptable-use policy asks other programs not to use its name as if it endorsed
+them, so it is credited as a model and no LiferCam feature is named after it.
+
+The folder holds `BirdNET+_V3.0_Global_12K_FP32.onnx`, the publisher's licence
+and use policy, and `birdnet3-avilist.json`, made from the publisher's labels:
+
+```sh
+go run ./tools/birdnet3map -labels BirdNET+_V3.0_Global_12K_Labels.csv \
+    -names bird_names_v2026.json -crosswalk <LiferList>/scripts/audioid-crosswalk.json \
+    -out birdnet3-avilist.json
+```
+
+- **In:** `input` float32 [batch, samples], 32 kHz mono in [-1, 1], any length.
+  LiferCam gives it 3 s windows every 1.5 s, with no peak scaling (the
+  publisher asks for none).
+- **Out:** `predictions` [batch, 11725], already a sigmoid, so no calibration;
+  `embeddings` [batch, 1280] is not used.
+- **The floor** is the same 0.5 as Perch's. That both run from 0 to 1 does not
+  make 0.5 mean the same thing in both; that is for measuring.
+- **Labels:** birds are matched to our species by scientific name. Everything
+  else (insects, frogs, mammals, engines and so on) is left out.
+
 ## Tests
 
 `go test ./internal/sound ./internal/listen ./cmd/lcsound` needs no model.

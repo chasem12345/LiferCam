@@ -1,8 +1,12 @@
 // Command lcsound names the birds heard in sound or video files with Perch
-// 2.0 (package internal/sound). It is a bench tool: the live program listens
-// by itself (internal/listen). docs/sound.md says what the numbers mean.
+// 2.0, or with the second model the bench measures it against (package
+// internal/sound). It is a bench tool: the live program listens by itself
+// (internal/listen). docs/sound.md says what the numbers mean.
 //
-//	lcsound -models DIR [-threads N] [-floor 0.5] [-top 5] [-names FILE] [-allow FILE] [-quiet PEAK] [-csv OUT] file...
+//	lcsound -models DIR [-model perch|birdnet3] [-filter CHAIN] [-threads N] [-floor 0.5] [-top 5] [-names FILE]
+//	        [-places PACK -labels DIR -country US [-state US-OK] -month 12] [-allow FILE] [-quiet PEAK]
+//	        [-csv OUT] [-windows OUT.jsonl [-windows-top 5]] file...
+//	lcsound -noise [-filter CHAIN] file...
 //
 // Each file is decoded by ffmpeg to 32 kHz mono and read as a stream, so a
 // long recording is never held in memory whole.
@@ -13,6 +17,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/csv"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -37,7 +42,16 @@ type options struct {
 	models, namesFile, allowFile, csvFile string
 	threads, top                          int
 	floor, quiet                          float64
+
+	model, filter, windowsFile     string
+	places, labels, country, state string
+	month, windowsTop              int
+	noise                          bool
 }
+
+const usage = "usage: lcsound -models DIR [-model perch|birdnet3] [-filter CHAIN] [-threads N] [-floor 0.5] [-top 5] [-names FILE] " +
+	"[-places PACK -labels DIR -country CC [-state CC-SS] -month M] [-allow FILE] [-quiet PEAK] [-csv OUT] [-windows OUT.jsonl] file...\n" +
+	"       lcsound -noise [-filter CHAIN] file..."
 
 func main() {
 	var o options
@@ -49,14 +63,35 @@ func main() {
 	flag.StringVar(&o.allowFile, "allow", "", "file of allowed species ids, one a line; all others are dropped")
 	flag.Float64Var(&o.quiet, "quiet", 0, "measurement option: skip windows whose peak (0 to 1) is below this; 0 scores all")
 	flag.StringVar(&o.csvFile, "csv", "", "write every window's species with p >= 0.1 to this file")
+	flag.StringVar(&o.model, "model", "perch", "perch or birdnet3 (BirdNET+ V3.0, Apache-2.0); -models is that model's folder")
+	flag.StringVar(&o.filter, "filter", "", "ffmpeg -af chain applied to the sound before it is resampled to 32 kHz mono")
+	flag.StringVar(&o.windowsFile, "windows", "", "write every window's best species to this file, one JSON line a window")
+	flag.IntVar(&o.windowsTop, "windows-top", 5, "species per window in the -windows file")
+	flag.StringVar(&o.places, "places", "", "place pack (places.pack): filter by the place as the live program does")
+	flag.StringVar(&o.labels, "labels", "", "with -places: folder of the picture model's labels")
+	flag.StringVar(&o.country, "country", "", "with -places: country, for example US")
+	flag.StringVar(&o.state, "state", "", "with -places: state, for example US-OK")
+	flag.IntVar(&o.month, "month", 0, "with -places: month, 1 to 12")
+	flag.BoolVar(&o.noise, "noise", false, "measure each file's noise instead of naming birds")
 	flag.Parse()
-	if o.models == "" || flag.NArg() == 0 || o.floor <= 0 || o.floor > 1 {
-		fmt.Fprintln(os.Stderr, "usage: lcsound -models DIR [-threads N] [-floor 0.5] [-top 5] [-names FILE] [-allow FILE] [-quiet PEAK] [-csv OUT] file...")
+	if flag.NArg() == 0 || (!o.noise && (o.models == "" || o.floor <= 0 || o.floor > 1 || (o.model != "perch" && o.model != "birdnet3"))) {
+		fmt.Fprintln(os.Stderr, usage)
 		os.Exit(2)
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	if err := run(ctx, o, flag.Args(), os.Stdout); err != nil {
+	do := run
+	if o.noise {
+		do = func(ctx context.Context, o options, files []string, out io.Writer) error {
+			for _, path := range files {
+				if err := noise(ctx, path, o.filter, out); err != nil {
+					return fmt.Errorf("%s: %w", path, err)
+				}
+			}
+			return nil
+		}
+	}
+	if err := do(ctx, o, flag.Args(), os.Stdout); err != nil {
 		fmt.Fprintln(os.Stderr, "lcsound:", err)
 		os.Exit(1)
 	}
@@ -69,8 +104,11 @@ type tool struct {
 	names *birdid.Names
 	allow func(string) bool
 	rows  *csv.Writer
-	out   io.Writer
-	took  []time.Duration // every scored window of every file
+	// floorFor is a species' own floor by the place, nil without one.
+	floorFor func(string) float64
+	windows  *json.Encoder
+	out      io.Writer
+	took     []time.Duration // every scored window of every file
 }
 
 func run(ctx context.Context, o options, files []string, out io.Writer) (err error) {
@@ -89,14 +127,48 @@ func run(ctx context.Context, o options, files []string, out io.Writer) (err err
 		t.allow = func(id string) bool { return ids[id] }
 		fmt.Fprintf(out, "allowed species: %d\n", len(ids))
 	}
-	m, err := sound.Load(o.models, sound.Options{Threads: o.threads})
+	var edition string
+	if o.model == "birdnet3" {
+		m, err := sound.LoadV3(o.models, sound.Options{Threads: o.threads})
+		if err != nil {
+			return err
+		}
+		defer m.Close()
+		t.model, edition = m, m.Labels.Edition
+		fmt.Fprintf(out, "model loaded: BirdNET+ V3.0 (Apache-2.0) in %v; %d labels (%s); %d thread(s)\n",
+			m.Loaded.Round(time.Millisecond), m.Labels.Labels(), edition, max(o.threads, 1))
+	} else {
+		m, err := sound.Load(o.models, sound.Options{Threads: o.threads})
+		if err != nil {
+			return err
+		}
+		defer m.Close()
+		t.model, edition = m, m.Labels.Edition
+		fmt.Fprintf(out, "models loaded: backbone %v, head %v; %d labels (%s); %d thread(s)\n",
+			m.LoadBackbone.Round(time.Millisecond), m.LoadHead.Round(time.Millisecond), m.Labels.Labels(), edition, max(o.threads, 1))
+	}
+	place, err := openPlace(o, t.names, edition)
 	if err != nil {
 		return err
 	}
-	defer m.Close()
-	t.model = m
-	fmt.Fprintf(out, "models loaded: backbone %v, head %v; %d labels (%s); %d thread(s)\n",
-		m.LoadBackbone.Round(time.Millisecond), m.LoadHead.Round(time.Millisecond), m.Labels.Labels(), m.Labels.Edition, max(o.threads, 1))
+	if place != nil {
+		listed := t.allow
+		t.allow = func(id string) bool { return (listed == nil || listed(id)) && sound.HeardHere(place, id) }
+		t.floorFor = func(id string) float64 { return sound.HeardFloor(place, id) }
+		fmt.Fprintf(out, "place: %s\n", place.Describe())
+	}
+	if o.filter != "" {
+		fmt.Fprintf(out, "filter: %s\n", o.filter)
+	}
+	if o.windowsFile != "" {
+		f, err := os.Create(o.windowsFile)
+		if err != nil {
+			return err
+		}
+		w := bufio.NewWriter(f)
+		t.windows = json.NewEncoder(w)
+		defer func() { err = errors.Join(err, w.Flush(), f.Close()) }()
+	}
 
 	if o.csvFile != "" {
 		f, err := os.Create(o.csvFile)
@@ -145,11 +217,15 @@ func (t *tool) file(ctx context.Context, path string) error {
 	species := map[string]*heard{}
 	var peaks []float32
 	windows, skipped := 0, 0
+	var writeErr error
 	l := sound.NewListener(t.model, sound.ListenOptions{
-		Floor: t.o.floor, Allow: t.allow, QuietPeak: t.o.quiet,
+		Floor: t.o.floor, Allow: t.allow, FloorFor: t.floorFor, QuietPeak: t.o.quiet,
 		OnWindow: func(w sound.WindowResult) {
 			windows++
 			peaks = append(peaks, w.Peak)
+			if t.windows != nil {
+				writeErr = errors.Join(writeErr, t.windows.Encode(t.windowLine(path, w)))
+			}
 			if w.Skipped {
 				skipped++
 				return
@@ -162,20 +238,21 @@ func (t *tool) file(ctx context.Context, path string) error {
 					species[s.ID] = h
 				}
 				h.best = max(h.best, s.P)
-				if s.P >= t.o.floor {
-					h.windows++
-				}
 				if t.rows != nil && s.P >= csvMin {
 					t.rows.Write([]string{path, seconds(w.From), strconv.FormatFloat(float64(w.Peak), 'f', 4, 32), //nolint:errcheck // Flush reports it
 						s.ID, t.names.Common(s.ID), t.names.Scientific(s.ID), strconv.FormatFloat(s.P, 'f', 4, 64)})
 				}
+			}
+			// A hit is at or above the floor, and the species' own by the place.
+			for _, s := range w.Hits {
+				species[s.ID].windows++
 			}
 		},
 	})
 
 	var runs []sound.Run
 	total := 0
-	err := decode(ctx, path, func(samples []float32) error {
+	err := decode(ctx, path, t.o.filter, func(samples []float32) error {
 		total += len(samples)
 		closed, err := l.Feed(ctx, samples, time.Time{})
 		runs = append(runs, closed...)
@@ -190,6 +267,9 @@ func (t *tool) file(ctx context.Context, path string) error {
 	}
 	runs = append(runs, closed...)
 	sound.SortRuns(runs)
+	if writeErr != nil {
+		return writeErr
+	}
 
 	for _, r := range runs {
 		fmt.Fprintf(t.out, "  %8s - %-8s  %.3f  %s\n", clock(r.From), clock(r.To), r.P, t.label(r.ID))
@@ -210,12 +290,14 @@ func (t *tool) file(ctx context.Context, path string) error {
 		all = append(all, sound.Score{ID: id, P: h.best})
 	}
 	all = sound.Top(all, len(all))
-	n := 0
-	for n < len(all) && all[n].P >= t.o.floor {
-		n++
+	var heardAll []sound.Score
+	for _, s := range all {
+		if species[s.ID].windows > 0 {
+			heardAll = append(heardAll, s)
+		}
 	}
-	fmt.Fprintf(t.out, "  species heard (p >= %g): %d\n", t.o.floor, n)
-	for _, s := range all[:n] {
+	fmt.Fprintf(t.out, "  species heard (p >= %g, or the species' own floor by the place): %d\n", t.o.floor, len(heardAll))
+	for _, s := range heardAll {
 		fmt.Fprintf(t.out, "    best %.3f in %4d windows  %s\n", s.P, species[s.ID].windows, t.label(s.ID))
 	}
 	if t.o.top > 0 && len(all) > 0 {
@@ -225,6 +307,38 @@ func (t *tool) file(ctx context.Context, path string) error {
 		}
 	}
 	return nil
+}
+
+// windowLine is one line of the -windows file.
+type windowLine struct {
+	File    string       `json:"file"`
+	From    float64      `json:"from_s"`
+	To      float64      `json:"to_s"`
+	Peak    float32      `json:"peak"`
+	Ms      float64      `json:"ms"`
+	Skipped bool         `json:"skipped,omitempty"`
+	Top     []windowBest `json:"top"`
+}
+
+type windowBest struct {
+	ID    string  `json:"id"`
+	Name  string  `json:"name,omitempty"`
+	P     float64 `json:"p"`
+	Floor float64 `json:"floor"` // what p must reach to count here
+}
+
+func (t *tool) windowLine(path string, w sound.WindowResult) windowLine {
+	length := time.Duration(sound.ShapeOf(t.model).Window) * time.Second / sound.SampleRate
+	line := windowLine{File: path, From: w.From.Seconds(), To: (w.From + length).Seconds(), Peak: w.Peak,
+		Ms: float64(w.Took.Microseconds()) / 1000, Skipped: w.Skipped, Top: []windowBest{}}
+	for _, s := range sound.Top(w.Scores, t.o.windowsTop) {
+		floor := t.o.floor
+		if t.floorFor != nil {
+			floor = max(floor, t.floorFor(s.ID))
+		}
+		line.Top = append(line.Top, windowBest{ID: s.ID, Name: t.names.Common(s.ID), P: s.P, Floor: floor})
+	}
+	return line
 }
 
 // label is a species' id and, when the names file has it, its names.
@@ -237,18 +351,23 @@ func (t *tool) label(id string) string {
 
 // ffmpegArgs decodes a local file's sound the way LiferList does: 32 kHz,
 // mono, 16-bit, to standard output. "file:" keeps a name from being read as
-// an address of another kind.
-func ffmpegArgs(path string) []string {
+// an address of another kind. A filter chain works on the sound as it is in
+// the file, before the resampling.
+func ffmpegArgs(path, filter string) []string {
+	chain := "aresample=32000,aformat=sample_fmts=s16:channel_layouts=mono"
+	if filter != "" {
+		chain = filter + "," + chain
+	}
 	return []string{"-hide_banner", "-nostdin", "-loglevel", "error", "-i", "file:" + path,
-		"-vn", "-af", "aresample=32000,aformat=sample_fmts=s16:channel_layouts=mono",
+		"-vn", "-af", chain,
 		"-c:a", "pcm_s16le", "-f", "s16le", "-"}
 }
 
 // decode runs ffmpeg on path and hands feed the samples a second at a time.
-func decode(ctx context.Context, path string, feed func([]float32) error) error {
+func decode(ctx context.Context, path, filter string, feed func([]float32) error) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "ffmpeg", ffmpegArgs(path)...)
+	cmd := exec.CommandContext(ctx, "ffmpeg", ffmpegArgs(path, filter)...)
 	var said bytes.Buffer
 	cmd.Stderr = &said
 	pipe, err := cmd.StdoutPipe()

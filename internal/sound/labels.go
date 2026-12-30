@@ -117,7 +117,17 @@ func (m *LabelMap) CheckWidth(width int) error {
 // Scores calibrates the head's logits and folds them into one p per species,
 // the best of the labels that mean it. The result is in the map's order.
 func (m *LabelMap) Scores(logits []float32) ([]Score, error) {
-	if err := m.CheckWidth(len(logits)); err != nil {
+	return m.fold(logits, Calibrate)
+}
+
+// Probabilities is Scores for a model whose outputs are probabilities already:
+// no calibration, only the fold into one p per species.
+func (m *LabelMap) Probabilities(ps []float32) ([]Score, error) {
+	return m.fold(ps, func(p float32) float64 { return float64(p) })
+}
+
+func (m *LabelMap) fold(values []float32, prob func(float32) float64) ([]Score, error) {
+	if err := m.CheckWidth(len(values)); err != nil {
 		return nil, err
 	}
 	out := make([]Score, len(m.species))
@@ -128,7 +138,7 @@ func (m *LabelMap) Scores(logits []float32) ([]Score, error) {
 		if len(ks) == 0 {
 			continue
 		}
-		p := Calibrate(logits[j])
+		p := prob(values[j])
 		for _, k := range ks {
 			out[k].P = max(out[k].P, p)
 		}
