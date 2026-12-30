@@ -14,7 +14,10 @@ import (
 //
 // A mark belongs to one visit (run + visit id) and says: the name is right
 // ("right"), the name is wrong and this is the species ("renamed", with ""
-// meaning "I don't know what it is"), or it is not a bird ("notbird").
+// meaning "I don't know what it is"), it is not a bird ("notbird"), or the
+// picture is too poor for a person to tell ("unclear"). An unclear mark records
+// that judgement and changes nothing: no name, no count, no feeder answer, and
+// the visit waits on the Check page as if it had no mark.
 //
 // The feeder table holds one answer per species: "yes" (it really comes to
 // this feeder) or "never" (do not name it here).
@@ -28,6 +31,7 @@ const (
 	VerdictRight   = "right"
 	VerdictRenamed = "renamed"
 	VerdictNotBird = "notbird"
+	VerdictUnclear = "unclear"
 
 	AnswerYes   = "yes"
 	AnswerNever = "never"
@@ -41,6 +45,10 @@ var ErrBadInput = errors.New("store: that is not a valid verdict, answer or spec
 
 // liveRuns selects the ids of the runs made from live cameras.
 const liveRuns = `(SELECT id FROM runs WHERE mode='live')`
+
+// noAnswer is true of a visit whose mark m, if any, says nothing about what it
+// was.
+const noAnswer = `(m.verdict IS NULL OR m.verdict='unclear')`
 
 var now = time.Now
 
@@ -83,7 +91,7 @@ func validSpecies(id string) bool {
 }
 
 func validVerdict(v string) bool {
-	return v == VerdictRight || v == VerdictRenamed || v == VerdictNotBird
+	return v == VerdictRight || v == VerdictRenamed || v == VerdictNotBird || v == VerdictUnclear
 }
 
 // ---- feeder answers ----
@@ -158,7 +166,7 @@ func putMark(q querier, ref VisitRef, storedSpecies, verdict, species string) er
 	switch verdict {
 	case VerdictRight:
 		species = ""
-	case VerdictNotBird:
+	case VerdictNotBird, VerdictUnclear:
 		species = ""
 	case VerdictRenamed:
 		if species != "" && !validSpecies(species) {
@@ -227,7 +235,7 @@ func (s *Store) ClearMark(run, id string) error {
 func unmarkedOf(q querier, species string) ([]VisitRef, error) {
 	rows, err := q.Query(`SELECT v.run, v.id FROM visits v
 		LEFT JOIN marks m ON m.run=v.run AND m.visit_id=v.id
-		WHERE v.run IN `+liveRuns+` AND v.species=? AND m.verdict IS NULL ORDER BY v.start_ms, v.id`, species)
+		WHERE v.run IN `+liveRuns+` AND v.species=? AND `+noAnswer+` ORDER BY v.start_ms, v.id`, species)
 	if err != nil {
 		return nil, err
 	}
@@ -262,7 +270,7 @@ func waitingOf(q querier) ([]Waiting, error) {
 		FROM tracks t JOIN visits v ON v.run=t.run AND v.camera=t.camera AND v.id=t.visit_id
 		LEFT JOIN marks m ON m.run=v.run AND m.visit_id=v.id
 		WHERE t.run IN ` + liveRuns + ` AND t.species='' AND t.note LIKE 'never recorded%'
-		  AND +v.species='' AND m.verdict IS NULL ORDER BY t.start_ms, t.id`)
+		  AND +v.species='' AND ` + noAnswer + ` ORDER BY t.start_ms, t.id`)
 	if err != nil {
 		return nil, err
 	}
@@ -389,6 +397,9 @@ type EffVisit struct {
 
 func effective(v VisitRow, m *Mark, fe map[string]FeederRow) EffVisit {
 	e := EffVisit{VisitRow: v, Mark: m, Species: v.Species}
+	if m != nil && m.Verdict == VerdictUnclear {
+		m = nil // it says nothing about what the visit was
+	}
 	switch {
 	case m != nil && m.Verdict == VerdictNotBird:
 		e.NotBird, e.Species = true, ""
@@ -626,7 +637,7 @@ func (s *Store) WaitingNamed(pictures int) ([]WaitNamed, error) {
 		var a, b int64
 		err := s.db.QueryRow(`SELECT COUNT(*), COALESCE(MAX(v.count),0), COALESCE(MIN(v.start_ms),0), COALESCE(MAX(v.end_ms),0), COALESCE(MAX(v.p),0)
 			FROM visits v LEFT JOIN marks m ON m.run=v.run AND m.visit_id=v.id
-			WHERE v.species=? AND v.run IN `+liveRuns+` AND m.verdict IS NULL`, id).Scan(&w.Visits, &w.MaxCount, &a, &b, &w.BestP)
+			WHERE v.species=? AND v.run IN `+liveRuns+` AND `+noAnswer, id).Scan(&w.Visits, &w.MaxCount, &a, &b, &w.BestP)
 		if err != nil {
 			return nil, err
 		}
@@ -645,7 +656,7 @@ func (s *Store) WaitingNamed(pictures int) ([]WaitNamed, error) {
 	for i := range out {
 		prows, err := s.db.Query(`SELECT v.run, v.id, v.best_file, v.p FROM visits v
 			LEFT JOIN marks m ON m.run=v.run AND m.visit_id=v.id
-			WHERE v.run IN `+liveRuns+` AND v.species=? AND m.verdict IS NULL AND v.best_file<>''
+			WHERE v.run IN `+liveRuns+` AND v.species=? AND `+noAnswer+` AND v.best_file<>''
 			ORDER BY v.p DESC, v.start_ms DESC LIMIT ?`, out[i].Species, pictures)
 		if err != nil {
 			return nil, err

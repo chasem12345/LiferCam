@@ -123,7 +123,7 @@ func (s *Server) dayCSV(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	yesNo := map[bool]string{true: "yes", false: "no"}
-	marked := map[string]string{store.VerdictRight: "right", store.VerdictRenamed: "renamed", store.VerdictNotBird: "not a bird"}
+	marked := map[string]string{store.VerdictRight: "right", store.VerdictRenamed: "renamed", store.VerdictNotBird: "not a bird", store.VerdictUnclear: "cannot tell"}
 	rows := [][]string{{"start", "end", "seconds", "common name", "scientific name", "how sure", "most at once", "camera", "counted", "marked", "kept", "area"}}
 	for i := len(visits) - 1; i >= 0; i-- {
 		e := visits[i]

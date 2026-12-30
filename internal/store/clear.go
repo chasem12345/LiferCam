@@ -38,7 +38,7 @@ const clearBatch = 500
 // visits' best pictures, which always stay, and every species starts as new, so
 // keeping those would mean nothing is ever cleared until each one is answered.
 const unanswered = `(v.run IN ` + liveRuns + `
-	AND NOT EXISTS (SELECT 1 FROM marks m WHERE m.run=v.run AND m.visit_id=v.id)
+	AND NOT EXISTS (SELECT 1 FROM marks m WHERE m.run=v.run AND m.visit_id=v.id AND m.verdict<>'unclear')
 	AND v.species='' AND EXISTS (SELECT 1 FROM tracks w WHERE w.run=v.run AND w.camera=v.camera
 	        AND w.visit_id=v.id AND w.species='' AND w.note LIKE 'never recorded%'))`
 

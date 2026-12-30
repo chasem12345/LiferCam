@@ -140,6 +140,7 @@ func (s *Server) Handler() http.Handler {
 	s.liveRoutes(mux)
 	s.heardRoutes(mux)
 	s.summaryRoutes(mux)
+	s.labelRoutes(mux)
 	media := http.StripPrefix("/media/", http.FileServer(http.Dir(s.Store.MediaDir())))
 	mux.HandleFunc("GET /media/", func(w http.ResponseWriter, r *http.Request) {
 		// Said here: not every system's list of file types has it.
@@ -831,6 +832,8 @@ func (s *Server) visit(w http.ResponseWriter, r *http.Request) {
 			d.MarkText = "You said the name is right."
 		case e.Mark.Verdict == store.VerdictNotBird:
 			d.MarkText = "You said this is not a bird."
+		case e.Mark.Verdict == store.VerdictUnclear:
+			d.MarkText = "You said the picture is too poor to tell."
 		case e.Mark.Species != "":
 			d.MarkText = "You said it is a " + s.name(e.Mark.Species) + "."
 		default:

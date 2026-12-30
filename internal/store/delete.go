@@ -169,6 +169,7 @@ func (s *Store) deleteLocked(root *os.Root, refs []VisitRef, activeRun string) (
 			`DELETE FROM tracks WHERE run=?1 AND visit_id=?2 AND camera=?3`,
 			`DELETE FROM marks WHERE run=?1 AND visit_id=?2 AND ?3<>''`,
 			`DELETE FROM kept WHERE run=?1 AND visit_id=?2 AND ?3<>''`,
+			`DELETE FROM labels WHERE run=?1 AND visit_id=?2 AND ?3<>''`,
 			`DELETE FROM visits WHERE run=?1 AND id=?2 AND camera=?3`,
 		} {
 			if _, err := tx.Exec(q, d.ref.Run, d.ref.ID, d.camera); err != nil {

@@ -149,6 +149,15 @@ browser on the same computer; from Windows this reaches the program in WSL.
 - **Check** (`/check`): one card per species that is waiting for a yes: a
   species new to this feeder, or one never recorded in the state. Yes makes its
   visits count; "No, it was..." renames them, with "Never name this here".
+- **Label** (`/label`, linked from Check and the foot of each page): one
+  sighting at a time from a sample of live visits you have not marked, half
+  whose name was unsure (under 90%, or none) and half the rest, to build an
+  answer key for judging bird finders and namers on your own feeder. Right,
+  the next two guesses, Another bird and Not a bird are the same marks as on a
+  visit's page, so counts react as usual. **Can't tell** (too poor a picture
+  for a person) changes no name and no count. Skip and Undo are there too.
+  `go run ./cmd/lclabels -out labels.tsv` writes every label, from this page or
+  any other, with its pictures' paths; it only reads the database.
 - **Feeder list** (`/list`): every species said yes to, with first seen, last
   seen and visits.
 - **Files:** `/list.csv` is the Feeder list and `/day.csv?day=2026-12-25` one

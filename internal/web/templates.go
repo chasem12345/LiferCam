@@ -136,7 +136,7 @@ const head = `<!doctype html><html lang="en"><head><meta charset="utf-8">
 {{with .Notice}}<div class="banner notice" role="status"><span>{{.Text}}</span>{{if .ID}}<form method="post" action="{{at (or .Action "/check/undo")}}"><input type="hidden" name="id" value="{{.ID}}"><input type="hidden" name="next" value="{{$.Next}}"><button>Undo</button></form>{{end}}</div>{{end}}`
 
 const foot = `</main>
-<footer><a href="{{at "/runs"}}">Bench runs</a> &middot; <a href="{{at "/loose"}}">Sightings that did not become visits</a></footer>
+<footer><a href="{{at "/label"}}">Label sightings</a> &middot; <a href="{{at "/runs"}}">Bench runs</a> &middot; <a href="{{at "/loose"}}">Sightings that did not become visits</a></footer>
 </body></html>`
 
 // markForm is a one-button form that posts to /visit/mark for the visit on show.
@@ -245,6 +245,7 @@ v.addEventListener("loadedmetadata",function(){if(!v.videoWidth)no()});
 
 var checkTmpl = mk("check", head+`
 <h1>Check</h1>
+<p><a href="{{at "/label"}}">Label a sample of sightings</a></p>
 {{if .Cards}}<p class="dim">{{.Waiting}}</p>{{end}}
 {{range .Cards}}
 <section class="card">

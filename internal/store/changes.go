@@ -15,8 +15,9 @@ import (
 // once. ApplyChange makes it and keeps a record of exactly what it changed, so
 // that UndoChange can put back those visits and answers and nothing else.
 //
-// The bulk answers only ever mark visits that had no mark, so undoing means
-// deleting the marks the answer wrote. A mark or feeder answer the owner has
+// The bulk answers only ever mark visits that had no mark, or only an unclear
+// one, so undoing means deleting the marks the answer wrote, or putting the
+// unclear one back. A mark or feeder answer the owner has
 // changed since is not what the answer left, and is left alone.
 
 // ErrNoChange is returned when there is no such change to undo: it was undone
@@ -132,6 +133,10 @@ func (s *Store) ApplyChange(op Op) (Change, error) {
 	if err != nil {
 		return Change{}, err
 	}
+	unclear, err := unclearMarks(tx)
+	if err != nil {
+		return Change{}, err
+	}
 	var refs []VisitRef
 	switch op.Kind {
 	case OpNamed:
@@ -158,6 +163,7 @@ func (s *Store) ApplyChange(op Op) (Change, error) {
 		if err := tx.QueryRow(`SELECT verdict, species, at_ms FROM marks WHERE run=? AND visit_id=?`, r.Run, r.ID).Scan(&m.Verdict, &m.Species, &m.AtMS); err != nil {
 			return Change{}, err
 		}
+		m.Before = unclear[r]
 		d.Marks = append(d.Marks, m)
 	}
 	species := []string{op.From}
@@ -177,6 +183,26 @@ func (s *Store) ApplyChange(op Op) (Change, error) {
 		return Change{}, err
 	}
 	return Change{ID: id, At: at, Op: op, Visits: len(refs)}, tx.Commit()
+}
+
+// unclearMarks lists the unclear marks: the only ones an answer on the Check
+// page may write over.
+func unclearMarks(q querier) (map[VisitRef]*markState, error) {
+	rows, err := q.Query(`SELECT run, visit_id, verdict, species, at_ms FROM marks WHERE verdict='unclear'`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[VisitRef]*markState{}
+	for rows.Next() {
+		var r VisitRef
+		var m markState
+		if err := rows.Scan(&r.Run, &r.ID, &m.Verdict, &m.Species, &m.AtMS); err != nil {
+			return nil, err
+		}
+		out[r] = &m
+	}
+	return out, rows.Err()
 }
 
 // ChangeByID returns a change that can still be undone.
@@ -256,30 +282,41 @@ func (s *Store) UndoChange(id int64) (Undone, error) {
 			u.Left++
 		}
 	}
-	cur, err := feederOf(tx)
+	left, err := undoFeeders(tx, d.Feeders)
 	if err != nil {
 		return Undone{}, err
 	}
-	for _, f := range d.Feeders {
-		c, has := cur[f.Species]
-		if has != f.HasAfter || (has && (c.Answer != f.After || ms(c.At) != f.AfterMS)) {
-			u.Left++
-			continue
-		}
-		if f.HadBefore {
-			_, err = tx.Exec(`INSERT INTO feeder (species, answer, at_ms) VALUES (?,?,?)
-				ON CONFLICT (species) DO UPDATE SET answer=excluded.answer, at_ms=excluded.at_ms`, f.Species, f.Before, f.BeforeMS)
-		} else {
-			_, err = tx.Exec(`DELETE FROM feeder WHERE species=?`, f.Species)
-		}
-		if err != nil {
-			return Undone{}, err
-		}
-	}
+	u.Left += left
 	if _, err := tx.Exec(`DELETE FROM changes WHERE id=?`, id); err != nil {
 		return Undone{}, err
 	}
 	return u, tx.Commit()
+}
+
+// undoFeeders puts the feeder answers back, except those changed since, and
+// says how many it left.
+func undoFeeders(q querier, feeders []feederUndo) (left int, err error) {
+	cur, err := feederOf(q)
+	if err != nil {
+		return 0, err
+	}
+	for _, f := range feeders {
+		c, has := cur[f.Species]
+		if has != f.HasAfter || (has && (c.Answer != f.After || ms(c.At) != f.AfterMS)) {
+			left++
+			continue
+		}
+		if f.HadBefore {
+			_, err = q.Exec(`INSERT INTO feeder (species, answer, at_ms) VALUES (?,?,?)
+				ON CONFLICT (species) DO UPDATE SET answer=excluded.answer, at_ms=excluded.at_ms`, f.Species, f.Before, f.BeforeMS)
+		} else {
+			_, err = q.Exec(`DELETE FROM feeder WHERE species=?`, f.Species)
+		}
+		if err != nil {
+			return 0, err
+		}
+	}
+	return left, nil
 }
 
 // undoMark gives a visit back the mark it had, unless the mark is no longer

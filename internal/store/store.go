@@ -83,7 +83,7 @@ CREATE INDEX IF NOT EXISTS perf_time ON perf (run, camera, t_ms);
 -- database from before them opens unchanged.
 CREATE TABLE IF NOT EXISTS marks (
   run TEXT NOT NULL, visit_id TEXT NOT NULL,
-  verdict TEXT NOT NULL,       -- right | renamed | notbird
+  verdict TEXT NOT NULL,       -- right | renamed | notbird | unclear
   species TEXT NOT NULL DEFAULT '',
   at_ms INTEGER NOT NULL,
   PRIMARY KEY (run, visit_id)
@@ -98,6 +98,16 @@ CREATE TABLE IF NOT EXISTS feeder (
 CREATE TABLE IF NOT EXISTS kept (
   run TEXT NOT NULL, visit_id TEXT NOT NULL,
   at_ms INTEGER NOT NULL,
+  PRIMARY KEY (run, visit_id)
+);
+-- What was done on the Label page (label.go). The answer itself is the mark;
+-- this remembers that the visit was drawn there, and how to undo it.
+CREATE TABLE IF NOT EXISTS labels (
+  run TEXT NOT NULL, visit_id TEXT NOT NULL,
+  at_ms INTEGER NOT NULL,      -- an answer's mark carries the same time
+  skipped INTEGER NOT NULL,    -- 1: passed over, with no mark
+  unsure INTEGER NOT NULL,     -- 1: drawn from the visits whose name was unsure
+  undo TEXT NOT NULL DEFAULT '',  -- JSON
   PRIMARY KEY (run, visit_id)
 );
 -- Birds heard (heard.go): one run of sound in which a species was heard.
@@ -135,6 +145,20 @@ func Open(dir string) (*Store, error) {
 	if err := addColumns(db); err != nil {
 		db.Close()
 		return nil, fmt.Errorf("the database in %s cannot be brought up to date: %w", dir, err)
+	}
+	return &Store{db: db, dir: dir}, nil
+}
+
+// OpenReadOnly opens the store in dir for reading alone: it makes nothing,
+// changes no table, and every write fails.
+func OpenReadOnly(dir string) (*Store, error) {
+	file := filepath.Join(dir, "lifercam.db")
+	if _, err := os.Stat(file); err != nil {
+		return nil, fmt.Errorf("there is no database to read in %s: %w", dir, err)
+	}
+	db, err := sql.Open("sqlite", "file:"+file+"?mode=ro&_pragma=busy_timeout(5000)&_pragma=query_only(1)")
+	if err != nil {
+		return nil, err
 	}
 	return &Store{db: db, dir: dir}, nil
 }
