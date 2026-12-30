@@ -5,9 +5,9 @@ const labelIDs = `<input type="hidden" name="run" value="{{.Run}}"><input type="
 var labelTmpl = mk("label", head+`
 <style>
 .label { max-width: 560px; margin: 0 auto; }
-.label .hero { max-height: 45vh; }
+.label .hero { max-height: 34vh; }
 .label .two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 8px 0; }
-.label .two img { width: 100%; height: 20vh; object-fit: contain; border-radius: 10px; background: #1b1f1c; display: block; }
+.label .two img { width: 100%; height: 13vh;object-fit: contain; border-radius: 10px; background: #1b1f1c; display: block; }
 .answers { display: flex; flex-direction: column; gap: 10px; }
 .answers form { margin: 0; }
 .answers button, .answers summary { width: 100%; min-height: 56px; font-size: 17px; }
