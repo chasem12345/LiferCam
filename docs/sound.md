@@ -236,7 +236,7 @@ and use policy, and `birdnet3-avilist.json`, made from the publisher's labels:
 
 ```sh
 go run ./tools/birdnet3map -labels BirdNET+_V3.0_Global_12K_Labels.csv \
-    -names bird_names_v2026.json -crosswalk <LiferList>/scripts/audioid-crosswalk.json \
+    -names bird_names_v2026.json -crosswalk splits.json \
     -out birdnet3-avilist.json
 ```
 

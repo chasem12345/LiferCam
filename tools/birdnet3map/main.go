@@ -7,9 +7,11 @@
 // LABELS.csv is the model publisher's, one row per output in output order.
 // A bird is matched by its scientific name. Everything that is not a bird
 // (insects, frogs, mammals, engines, sirens) keeps its place with no species.
-// -crosswalk is LiferList's scripts/audioid-crosswalk.json, the hand-made list
-// of species AviList has split: where the model has no output of its own for
-// a split-off species, the output of the species it came from means both.
+// -crosswalk is an optional hand-made list of species AviList has split (a
+// JSON object from a scientific name to the names split off it; the
+// maintainers use the one kept with LiferList's sound naming): where the model
+// has no output of its own for a split-off species, the output of the species
+// it came from means both.
 package main
 
 import (
@@ -51,7 +53,7 @@ type report struct {
 func main() {
 	labelsFile := flag.String("labels", "", "the model's labels CSV")
 	namesFile := flag.String("names", "", "names file (bird_names_v2026.json)")
-	crossFile := flag.String("crosswalk", "", "LiferList's audioid-crosswalk.json (optional)")
+	crossFile := flag.String("crosswalk", "", "a list of split species, scientific name to the names split off it (optional)")
 	out := flag.String("out", "", "the label map to write")
 	flag.Parse()
 	if *labelsFile == "" || *namesFile == "" || *out == "" || flag.NArg() != 0 {
