@@ -172,3 +172,21 @@ func TestClosedSession(t *testing.T) {
 		t.Fatal("Run on a closed session did not fail")
 	}
 }
+
+// A run ONNX Runtime fails is marked, so that a caller can tell it from a call
+// that never reached it.
+func TestARunTheLibraryFailsIsMarkedErrRun(t *testing.T) {
+	s, err := NewSession(tinyModel(t), Options{Threads: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	_, _, err = s.Run(context.Background(), []float32{1, 2, 3}, []int64{3}, nil)
+	if !errors.Is(err, ErrRun) {
+		t.Fatalf("a wrong shape gave %v", err)
+	}
+	_, _, err = s.Run(context.Background(), []float32{1, 2, 3}, []int64{4}, nil)
+	if err == nil || errors.Is(err, ErrRun) {
+		t.Fatalf("too few values gave %v", err)
+	}
+}

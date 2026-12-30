@@ -5,11 +5,13 @@ import (
 	"errors"
 	"fmt"
 	"image"
+	"log/slog"
 	"math"
 	"os"
 	"path/filepath"
 	"runtime"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"lifercam/internal/core"
@@ -63,11 +65,15 @@ type Options struct {
 	// from the models folder, and FinderKind says what kind it is: FinderYOLOX
 	// (also "") or FinderYOLO26. They are for measuring one against another.
 	FinderModel, FinderKind string
+	// Log is where a finder that has to leave the card says so; nil for
+	// slog.Default().
+	Log *slog.Logger
 }
 
 // finder is one copy of the finder network with its own buffers.
 type finder struct {
-	s       *ort.Session
+	s       finderSession
+	card    bool // s runs on the graphics card
 	in, out []float32
 }
 
@@ -79,6 +85,9 @@ type finder struct {
 // once: two cameras do not wait for each other, and the look at a picture
 // from the large stream does not hold up the frames. A finder run and a namer
 // run never wait for each other.
+//
+// A finder on the card that fails while running moves to the processor, once
+// and for as long as the Model lives (see card.go).
 type Model struct {
 	embed        *ort.Session
 	Labels       *Labels
@@ -86,11 +95,11 @@ type Model struct {
 	LoadEmbedder time.Duration
 	LoadLabels   time.Duration
 
-	// FinderOn and NamerOn are where the networks run (ort.OnProcessor or
-	// ort.OnCard). CardNote says why one that was asked to run on the card
-	// does not; "" otherwise.
-	FinderOn, NamerOn string
-	CardNote          string
+	// NamerOn is where the namer runs (ort.OnProcessor or ort.OnCard); FinderOn
+	// says the same of the finder. CardNote says why a network that was asked
+	// to run on the card was loaded on the processor; "" otherwise.
+	NamerOn  string
+	CardNote string
 
 	// MinScore is the lowest finder score DetectDet returns. It starts at
 	// BoxMin; set it before the first call, not while calls are running.
@@ -108,6 +117,17 @@ type Model struct {
 	made     int
 	limit    int
 	closed   bool
+
+	// The finder's move off a faulty card (card.go). open makes one finder
+	// session, nil for openFinder; tests put a failing one here. cardLost and
+	// cardLimit are guarded by finderMu.
+	open      func(ort.Options) (finderSession, error)
+	onCard    atomic.Bool // the finder is on the card
+	cardLost  bool
+	cardWhy   error     // the fault that lost it
+	saidMoved sync.Once // the one warning
+	cardLimit int       // the limit once off the card
+	log       *slog.Logger
 
 	bioMu         sync.Mutex
 	bioIn, bioOut []float32
@@ -159,7 +179,7 @@ func LoadWith(dir string, lo Options) (m *Model, err error) {
 	if err != nil {
 		return nil, fileProblem("The bird identifier file %s is not in %s.", ClassifierFile, dir)
 	}
-	m = &Model{MinScore: BoxMin, detPath: detPath, detOpts: o, yolo26: lo.FinderKind == FinderYOLO26, limit: max(lo.MaxFinders, 1), done: make(chan struct{})}
+	m = &Model{MinScore: BoxMin, detPath: detPath, detOpts: o, yolo26: lo.FinderKind == FinderYOLO26, limit: max(lo.MaxFinders, 1), done: make(chan struct{}), log: lo.Log}
 	if lo.FinderThreads > 0 {
 		m.detOpts.Threads = lo.FinderThreads
 	}
@@ -186,13 +206,15 @@ func LoadWith(dir string, lo Options) (m *Model, err error) {
 	}
 	m.free <- first
 	m.made = 1
-	m.FinderOn, m.CardNote = first.s.Provider, first.s.Note
+	session := first.s.(*ort.Session)
+	m.CardNote = session.Note
 	// Later copies go where the first one went.
-	if m.detOpts.CUDA = first.s.Provider == ort.OnCard; m.detOpts.CUDA {
-		m.limit = 1
+	m.onCard.Store(first.card)
+	if m.detOpts.CUDA = first.card; first.card {
+		m.cardLimit, m.limit = m.limit, 1
 	}
 	m.LoadDetector = time.Since(t)
-	if err := m.checkFinder(first.s); err != nil {
+	if err := m.checkFinder(session); err != nil {
 		m.Close()
 		return nil, fileProblemBecause(err, "The bird finder file %s is not the model bird ID expects.", detName)
 	}
@@ -227,11 +249,11 @@ func (m *Model) Stamp() string { return m.stamp }
 
 // newFinder makes one more copy of the finder network.
 func (m *Model) newFinder() (*finder, error) {
-	s, err := ort.OpenWarm(m.detPath, m.detOpts, []int64{1, 3, YoloxSize, YoloxSize}, "")
+	s, err := m.openSession(m.detOpts)
 	if err != nil {
 		return nil, err
 	}
-	return &finder{s: s}, nil
+	return &finder{s: s, card: onCard(s)}, nil
 }
 
 // Finders says how many copies of the finder network are loaded now.
@@ -339,7 +361,7 @@ func (m *Model) checkFinder(s *ort.Session) error {
 // runFinder runs a borrowed finder on its filled in buffer and decodes its
 // answer. r is the scale from the full picture to the finder picture.
 func (m *Model) runFinder(ctx context.Context, f *finder, r float64) ([]Detection, error) {
-	out, shape, err := f.s.Run(ctx, f.in, []int64{1, 3, YoloxSize, YoloxSize}, f.out)
+	out, shape, err := m.runSession(ctx, f)
 	if err != nil {
 		return nil, err
 	}

@@ -531,6 +531,7 @@ func run() error {
 	if *findModel != "" {
 		opts.FinderModel = config.Expand(*findModel)
 	}
+	opts.Log = log
 	t0 := time.Now()
 	model, err := birdid.LoadWith(cfg.Models, opts)
 	if err != nil {
@@ -579,10 +580,10 @@ func run() error {
 		soundOn = ort.OnCard
 	}
 	finders := opts.MaxFinders
-	if model.FinderOn == ort.OnCard {
+	if model.FinderOn() == ort.OnCard {
 		finders = 1
 	}
-	log.Info("models loaded", "took", time.Since(t0).Round(time.Millisecond), "finderOn", model.FinderOn, "namerOn", model.NamerOn, "soundAskedOn", soundOn, "threads", opts.Threads, "finderThreads", opts.FinderThreads, "finders", finders, "names", speciesNote, "stamp", model.Stamp())
+	log.Info("models loaded", "took", time.Since(t0).Round(time.Millisecond), "finderOn", model.FinderOn(), "namerOn", model.NamerOn, "soundAskedOn", soundOn, "threads", opts.Threads, "finderThreads", opts.FinderThreads, "finders", finders, "names", speciesNote, "stamp", model.Stamp())
 	if model.CardNote != "" {
 		log.Warn(model.CardNote)
 	}

@@ -59,8 +59,15 @@ When the card is asked for and cannot be used (the processor-only library, no
 card, a library missing), the model runs on the processor and the log says why
 in one warning. ONNX Runtime may write an error line of its own before it. A
 model on the card is run once as it loads, so that a fault that only shows on
-running is found then. A fault that begins later, such as another program
-filling the card's memory, is not covered: those runs fail.
+running is found then.
+
+A fault can also begin later, for instance when another program fills the card's
+memory. When a run of the finder on the card fails, the finder moves to the
+processor, looks at that picture again there, and carries on. One warning in the
+log gives the reason. The card is not tried again until the next start. If the
+processor cannot load the finder either, the run fails. This covers the finder
+only: with `all`, a later fault of the namer or the sound model on the card
+still fails their runs.
 
 ### NVIDIA's licences
 

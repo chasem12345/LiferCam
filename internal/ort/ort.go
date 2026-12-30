@@ -315,6 +315,16 @@ const (
 	OnCard      = "graphics card"
 )
 
+// ErrRun marks the error of a run that ONNX Runtime itself failed, as opposed
+// to a call it was never given (a closed session, a wrong shape) or one whose
+// context ended. On the card it is how a fault of the card shows.
+var ErrRun = errors.New("onnxruntime: the run failed")
+
+type runError struct{ error }
+
+func (e runError) Is(target error) bool { return target == ErrRun }
+func (e runError) Unwrap() error        { return e.error }
+
 // Session is one loaded model. Run may be called from any goroutine, one
 // call at a time per Session.
 type Session struct {
@@ -580,7 +590,7 @@ func (s *Session) run(ctx context.Context, input []float32, shape []int64, name 
 		if cerr := ctx.Err(); cerr != nil {
 			return nil, nil, cerr
 		}
-		return nil, nil, err
+		return nil, nil, runError{err}
 	}
 	defer C.lc_free_value(val)
 	return readTensor(val, out, s.Outputs[which])

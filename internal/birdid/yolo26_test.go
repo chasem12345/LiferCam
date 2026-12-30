@@ -191,7 +191,7 @@ func TestRealYOLO26(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	err = m.checkFinder(f.s)
+	err = m.checkFinder(f.s.(*ort.Session))
 	m.give(f)
 	if err != nil {
 		t.Fatal(err)
