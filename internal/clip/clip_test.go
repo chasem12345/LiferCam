@@ -51,6 +51,39 @@ func TestAVisitNeverWaitsAndAFullQueueSkipsItWithOneLine(t *testing.T) {
 	w.Close()
 }
 
+func TestABusyMorningsBurstFitsTheDefaultQueue(t *testing.T) {
+	// 28 Dec, 7 am: with room for 8, three visits of a burst got no clip.
+	var logs buffer
+	started, release := make(chan struct{}, 1), make(chan struct{})
+	var mu sync.Mutex
+	saved := 0
+	w := Start(Options{Log: slog.New(slog.NewTextHandler(&logs, nil)),
+		On: func() bool { return true },
+		Cut: func(context.Context, time.Time, time.Time, time.Time) (string, func(), error) {
+			select {
+			case started <- struct{}{}:
+			default:
+			}
+			<-release
+			return "f", func() {}, nil
+		},
+		Save: func(core.Visit, string) error { mu.Lock(); saved++; mu.Unlock(); return nil },
+	})
+	w.Visit(core.Visit{ID: "first"})
+	<-started
+	for i := range 40 {
+		w.Visit(core.Visit{ID: string(rune('a' + i))})
+	}
+	close(release)
+	w.Close()
+	if strings.Contains(logs.String(), "too many clips are waiting") {
+		t.Errorf("a burst of 41 visits lost clips:\n%s", logs.String())
+	}
+	if saved != 41 {
+		t.Errorf("%d clips saved, want 41", saved)
+	}
+}
+
 func TestAFailedCutSaysSoOnceAndNoClipIsNotAFailure(t *testing.T) {
 	var logs buffer
 	removed, on := 0, false

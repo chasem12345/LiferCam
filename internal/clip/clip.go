@@ -24,7 +24,11 @@ type Options struct {
 	On  func() bool
 	Log *slog.Logger
 
-	Queue int           // how many visits may wait (8)
+	// Queue is how many visits may wait (64, as many as may wait for the
+	// namer). Busy mornings close visits in bursts: with 8, three visits on
+	// 28 Dec got no clip. One that waits so long that its stretch has left the
+	// ring gets none either (hires.ErrNoClip), without a warning.
+	Queue int
 	Drain time.Duration // how long Close lets the waiting ones finish (15 s)
 }
 
@@ -42,7 +46,7 @@ type Worker struct {
 // Start makes a worker and sets it going.
 func Start(o Options) *Worker {
 	if o.Queue <= 0 {
-		o.Queue = 8
+		o.Queue = 64
 	}
 	if o.Drain <= 0 {
 		o.Drain = 15 * time.Second
