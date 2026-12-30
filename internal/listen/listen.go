@@ -512,6 +512,8 @@ func (h *Hub) save(e *Ear, runs []sound.Run) {
 		o = &sound.OneOff{Unlikely: h.o.Unlikely}
 		h.oneOff[e.cam.Name] = o
 	}
+	// The runs are of the ear's model, also when it is about to be changed.
+	o.Window = sound.Duration(e.sounds.length)
 	released := o.Judge(runs)
 	for _, r := range runs {
 		if r.Held {

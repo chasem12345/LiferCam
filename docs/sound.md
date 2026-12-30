@@ -94,8 +94,10 @@ window and never again.
   table for the state and month nothing is unlikely and the rule does nothing.
   A species with no record in the state is never heard at all, as before.
 - **It counts** once it has been heard in at least 2 windows
-  (`sound.ConfirmWindows`) within 10 minutes (`sound.ConfirmWithin`) on one
-  camera. Both windows may be in one run.
+  (`sound.ConfirmWindows`) that share no sound, within 10 minutes
+  (`sound.ConfirmWithin`) on one camera. Two windows side by side overlap by
+  half and are one hearing. Both may be in one run when it has 3 or more
+  windows; two separate runs never share sound.
 - **Until then it is held:** saved with `heard.held = 1`, with its recording,
   and logged ("held until heard again"). It is on no page, in no number, is not
   sent to Home Assistant, and its recording is not one of those kept back from
@@ -112,8 +114,9 @@ Least Sandpiper 0.0018. It was chosen with those four in hand and nobody has
 checked the recordings by ear, so it is a first setting. A bird that really
 calls once (a flyover) is lost to the lists, though its row and recording stay.
 
-Windows overlap by half, so one call on a window's edge is in two windows and
-passes the rule. The rule removes a single passing window, not every mistake.
+One call on a window's edge is in two windows, which is why those do not
+count twice: on the bench a Least Sandpiper passed that way. A call longer
+than a window can still pass, as can a mistake the model makes twice.
 
 ## The sound of a heard bird
 

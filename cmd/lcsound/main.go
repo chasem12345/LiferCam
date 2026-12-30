@@ -272,7 +272,7 @@ func (t *tool) file(ctx context.Context, path string) error {
 	sound.SortRuns(runs)
 	// The one-off rule, over the runs in the order they closed (no run is
 	// released here: one file is judged in one call).
-	(&sound.OneOff{Unlikely: t.unlikely}).Judge(runs)
+	(&sound.OneOff{Unlikely: t.unlikely, Window: sound.Duration(sound.ShapeOf(t.model).Window)}).Judge(runs)
 	if writeErr != nil {
 		return writeErr
 	}

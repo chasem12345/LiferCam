@@ -4,7 +4,9 @@ package sound
 // sound models now and then give one window a passing score for a bird that is
 // seldom recorded in the place: on one morning at an Oklahoma feeder in
 // December, a Mountain Bluebird, a Lapland Longspur, a Least Sandpiper and a
-// Sandhill Crane. Such a bird has to be heard twice before it counts.
+// Sandhill Crane. Such a bird has to be heard twice before it counts, and
+// windows that share sound are one hearing: a model's windows overlap by half,
+// so one call is often in two of them.
 
 import "time"
 
@@ -18,8 +20,9 @@ const (
 	UnlikelyShare = 0.002
 	// ConfirmWindows is how many windows an unlikely species must be heard in,
 	ConfirmWindows = 2
-	// ConfirmWithin this long of each other, to count. The windows of a model
-	// overlap by half, so two windows side by side can hold the same call.
+	// ConfirmWithin this long of each other, to count. Two of them must share
+	// no sound: their starts at least one window's length apart (OneOff.Window).
+	// Two windows side by side hold much the same sound and are one hearing.
 	ConfirmWithin = 10 * time.Minute
 )
 
@@ -36,18 +39,28 @@ func Unlikely(p PlaceData, id string) bool {
 type OneOff struct {
 	// Unlikely says which species the rule is for; nil means none.
 	Unlikely func(id string) bool
-	recent   map[string][]oneOffRun
+	// Window is how long the windows of the runs being judged are: the
+	// scorer's. Zero counts windows without asking whether they share sound.
+	Window time.Duration
+	recent map[string][]oneOffRun
 }
 
 type oneOffRun struct {
-	run  Run
-	last time.Time // the start of its last window
+	run         Run
+	first, last time.Time // the starts of its first and last windows
 }
 
 // Judge sets Held on each run of runs that does not count yet, and returns the
 // runs held by an earlier call that count now, oldest first and with Held
 // cleared. Runs without clock times are timed by From, so all of them must be
 // of one sound.
+//
+// Whether windows share sound is told exactly within a run, and between runs
+// of a file, by their places in the sound. Two runs with clock times are of a
+// stream and never share any: a window without the species, or a break in the
+// sound, lies between them. Their clock times are not asked, since those are
+// when the sound was read, and sound that comes in a burst reads close
+// together.
 func (o *OneOff) Judge(runs []Run) (released []Run) {
 	for i := range runs {
 		r := &runs[i]
@@ -65,13 +78,15 @@ func (o *OneOff) Judge(runs []Run) (released []Run) {
 		}
 		near := o.recent[r.ID][:0]
 		windows := r.Windows
+		apart := o.Window <= 0 || last.Sub(first) >= o.Window
 		for _, e := range o.recent[r.ID] {
 			if first.Sub(e.last) <= ConfirmWithin {
 				near = append(near, e)
 				windows += e.run.Windows
+				apart = apart || !r.Start.IsZero() || e.last.Sub(e.first) >= o.Window || last.Sub(e.first) >= o.Window
 			}
 		}
-		if windows >= ConfirmWindows {
+		if windows >= ConfirmWindows && apart {
 			for j := range near {
 				e := &near[j].run
 				if !e.Held {
@@ -89,7 +104,7 @@ func (o *OneOff) Judge(runs []Run) (released []Run) {
 		} else {
 			r.Held = true
 		}
-		o.recent[r.ID] = append(near, oneOffRun{*r, last})
+		o.recent[r.ID] = append(near, oneOffRun{*r, first, last})
 	}
 	return released
 }
