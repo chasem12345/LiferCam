@@ -323,6 +323,8 @@ func run() error {
 		noWeb      = flag.Bool("no-web", false, "do not serve the page")
 		dataDir    = flag.String("data", "", "folder for the database and pictures (default from the settings, ~/lifercam/data)")
 		modelsDir  = flag.String("models", "", "folder with the model files, the names file and the place pack (default from the settings, ~/lifercam/models)")
+		findModel  = flag.String("finder-model", "", "bench: a bird finder .onnx file to use in place of the one in the models folder")
+		findKind   = flag.String("finder-kind", birdid.FinderYOLOX, "bench: what kind the -finder-model file is: yolox or yolo26")
 		namesFile  = flag.String("names", "", "the bird names file (default from the settings; with -models, the bird_names file in that folder when there is one)")
 		hostNames  = flag.String("hosts", "", "more names the page may be opened by, comma separated (next to the settings' hosts)")
 		ingress    = flag.String("ingress", "", "the address of the proxy that signs people in (Home Assistant's ingress): only it may open the page, under the path it names")
@@ -525,6 +527,10 @@ func run() error {
 	}
 	opts.FinderCUDA = cfg.GPU == config.GPUFinder || cfg.GPU == config.GPUAll
 	opts.NamerCUDA = cfg.GPU == config.GPUAll
+	opts.FinderKind = *findKind
+	if *findModel != "" {
+		opts.FinderModel = config.Expand(*findModel)
+	}
 	t0 := time.Now()
 	model, err := birdid.LoadWith(cfg.Models, opts)
 	if err != nil {

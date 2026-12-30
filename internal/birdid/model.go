@@ -59,6 +59,10 @@ type Options struct {
 	// has one copy: a run takes a few milliseconds, and every copy would take
 	// card memory of its own.
 	FinderCUDA, NamerCUDA bool
+	// FinderModel is another finder network to run in place of DetectorFile
+	// from the models folder, and FinderKind says what kind it is: FinderYOLOX
+	// (also "") or FinderYOLO26. They are for measuring one against another.
+	FinderModel, FinderKind string
 }
 
 // finder is one copy of the finder network with its own buffers.
@@ -95,6 +99,7 @@ type Model struct {
 	stamp string
 
 	// The finders. free holds the idle ones; made counts all of them.
+	yolo26   bool // the finder is a YOLO26, not a YOLOX
 	detPath  string
 	detOpts  ort.Options
 	finderMu sync.Mutex
@@ -131,16 +136,30 @@ func LoadWith(dir string, lo Options) (m *Model, err error) {
 	if st, err := os.Stat(dir); err != nil || !st.IsDir() {
 		return nil, fileProblem("The bird ID model folder %s does not exist.", dir)
 	}
+	switch lo.FinderKind {
+	case "", FinderYOLOX:
+	case FinderYOLO26:
+		if lo.FinderModel == "" {
+			return nil, fileProblem("A %s bird finder needs its model file to be named.", FinderYOLO26)
+		}
+	default:
+		return nil, fileProblem("There is no kind of bird finder called %q.", lo.FinderKind)
+	}
 	detPath, clsPath := filepath.Join(dir, DetectorFile), filepath.Join(dir, ClassifierFile)
+	// What a message calls the finder file, and where it was looked for.
+	detName, detDir := DetectorFile, dir
+	if lo.FinderModel != "" {
+		detPath, detName, detDir = lo.FinderModel, filepath.Base(lo.FinderModel), filepath.Dir(lo.FinderModel)
+	}
 	detInfo, err := os.Stat(detPath)
 	if err != nil {
-		return nil, fileProblem("The bird finder file %s is not in %s.", DetectorFile, dir)
+		return nil, fileProblem("The bird finder file %s is not in %s.", detName, detDir)
 	}
 	clsInfo, err := os.Stat(clsPath)
 	if err != nil {
 		return nil, fileProblem("The bird identifier file %s is not in %s.", ClassifierFile, dir)
 	}
-	m = &Model{MinScore: BoxMin, detPath: detPath, detOpts: o, limit: max(lo.MaxFinders, 1), done: make(chan struct{})}
+	m = &Model{MinScore: BoxMin, detPath: detPath, detOpts: o, yolo26: lo.FinderKind == FinderYOLO26, limit: max(lo.MaxFinders, 1), done: make(chan struct{})}
 	if lo.FinderThreads > 0 {
 		m.detOpts.Threads = lo.FinderThreads
 	}
@@ -163,7 +182,7 @@ func LoadWith(dir string, lo Options) (m *Model, err error) {
 	t = time.Now()
 	first, err := m.newFinder()
 	if err != nil {
-		return nil, fileProblemBecause(err, "The bird finder file %s could not be loaded.", DetectorFile)
+		return nil, fileProblemBecause(err, "The bird finder file %s could not be loaded.", detName)
 	}
 	m.free <- first
 	m.made = 1
@@ -173,9 +192,9 @@ func LoadWith(dir string, lo Options) (m *Model, err error) {
 		m.limit = 1
 	}
 	m.LoadDetector = time.Since(t)
-	if err := first.s.CheckNames("images", "output"); err != nil {
+	if err := m.checkFinder(first.s); err != nil {
 		m.Close()
-		return nil, fileProblemBecause(err, "The bird finder file %s is not the model bird ID expects.", DetectorFile)
+		return nil, fileProblemBecause(err, "The bird finder file %s is not the model bird ID expects.", detName)
 	}
 	t = time.Now()
 	if m.embed, err = ort.OpenWarm(clsPath, o, []int64{1, 3, BioSize, BioSize}, ""); err != nil {
@@ -195,6 +214,9 @@ func LoadWith(dir string, lo Options) (m *Model, err error) {
 	// load, and a replaced model file nearly always changes one of the two.
 	m.stamp = fmt.Sprintf("%s-%s-%d@%d-%d@%d", m.Labels.Edition, m.Labels.Sha8,
 		detInfo.Size(), detInfo.ModTime().Unix(), clsInfo.Size(), clsInfo.ModTime().Unix())
+	if m.yolo26 {
+		m.stamp += "-" + FinderYOLO26
+	}
 	return m, nil
 }
 
@@ -295,14 +317,36 @@ func (m *Model) Close() {
 
 var errClosed = errors.New("birdid: the model is closed")
 
+// checkFinder says whether s has the inputs and outputs of the kind of finder
+// that was asked for.
+func (m *Model) checkFinder(s *ort.Session) error {
+	if !m.yolo26 {
+		return s.CheckNames("images", "output")
+	}
+	if err := s.CheckNames("images", "output0"); err != nil {
+		return err
+	}
+	shape, err := s.OutputShape("output0")
+	if err != nil {
+		return err
+	}
+	if _, ok := yolo26Shape(shape); !ok {
+		return fmt.Errorf("birdid: the YOLO26 output has shape %v", shape)
+	}
+	return nil
+}
+
 // runFinder runs a borrowed finder on its filled in buffer and decodes its
 // answer. r is the scale from the full picture to the finder picture.
-func runFinder(ctx context.Context, f *finder, r float64) ([]Detection, error) {
+func (m *Model) runFinder(ctx context.Context, f *finder, r float64) ([]Detection, error) {
 	out, shape, err := f.s.Run(ctx, f.in, []int64{1, 3, YoloxSize, YoloxSize}, f.out)
 	if err != nil {
 		return nil, err
 	}
 	f.out = out
+	if m.yolo26 {
+		return DecodeYOLO26(out, shape, r)
+	}
 	if len(shape) != 3 || shape[1] != yoloxAnchors || shape[2] != yoloxValues {
 		return nil, fmt.Errorf("birdid: the bird finder gave an answer of shape %v that bird ID does not understand", shape)
 	}
@@ -319,8 +363,12 @@ func (m *Model) Detect(ctx context.Context, img *image.RGBA) (dets []Detection, 
 	}
 	defer m.give(f)
 	var r float64
-	f.in, r = Letterbox(img, f.in)
-	if dets, err = runFinder(ctx, f, r); err != nil {
+	if m.yolo26 {
+		f.in, r = letterboxRGB(img, f.in)
+	} else {
+		f.in, r = Letterbox(img, f.in)
+	}
+	if dets, err = m.runFinder(ctx, f, r); err != nil {
 		return nil, -1, err
 	}
 	best = -1
@@ -348,10 +396,14 @@ func (m *Model) DetectDet(ctx context.Context, det []byte, scale float64) ([]cor
 		return nil, err
 	}
 	defer m.give(f)
-	if f.in, err = DetPlanes(det, f.in); err != nil {
+	planes := DetPlanes
+	if m.yolo26 {
+		planes = DetPlanesRGB
+	}
+	if f.in, err = planes(det, f.in); err != nil {
 		return nil, err
 	}
-	dets, err := runFinder(ctx, f, scale)
+	dets, err := m.runFinder(ctx, f, scale)
 	if err != nil {
 		return nil, err
 	}
