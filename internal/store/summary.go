@@ -126,7 +126,7 @@ func (s *Store) EachWatched(from, to time.Time, fn func(time.Time)) error {
 // marked "Not this bird" are left out.
 func (s *Store) HeardBetween(from, to time.Time) (map[string]time.Time, error) {
 	rows, err := s.db.Query(`SELECT species, MIN(start_ms) FROM heard
-		WHERE start_ms>=? AND start_ms<=? AND end_ms>=? AND not_bird_ms=0 AND +run IN `+liveRuns+` GROUP BY +species`,
+		WHERE start_ms>=? AND start_ms<=? AND end_ms>=? AND not_bird_ms=0 AND held=0 AND +run IN `+liveRuns+` GROUP BY +species`,
 		ms(from.Add(-longestHeard)), ms(to), ms(from))
 	if err != nil {
 		return nil, err
@@ -148,7 +148,7 @@ func (s *Store) HeardBetween(from, to time.Time) (map[string]time.Time, error) {
 // started in [from, to).
 func (s *Store) HeardAny(from, to time.Time) (bool, error) {
 	var found bool
-	err := s.db.QueryRow(`SELECT EXISTS (SELECT 1 FROM heard WHERE start_ms>=? AND start_ms<? AND +run IN `+liveRuns+`)`,
+	err := s.db.QueryRow(`SELECT EXISTS (SELECT 1 FROM heard WHERE start_ms>=? AND start_ms<? AND held=0 AND +run IN `+liveRuns+`)`,
 		ms(from), ms(to)).Scan(&found)
 	return found, err
 }

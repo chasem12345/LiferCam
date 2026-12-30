@@ -119,10 +119,11 @@ type openRun struct {
 
 // runSound follows one ear's runs. It is the worker's alone, but for the ring.
 type runSound struct {
-	ring ring
-	base int64 // the ring's count at the start of the Listener's sound
-	fed  int64 // samples given to the Listener since its last Break
-	open map[string]*openRun
+	ring   ring
+	length int   // samples in one window of the model
+	base   int64 // the ring's count at the start of the Listener's sound
+	fed    int64 // samples given to the Listener since its last Break
+	open   map[string]*openRun
 }
 
 // feed is told of samples about to be given to the Listener; end is the ring's
@@ -143,10 +144,10 @@ func (s *runSound) restart() {
 // around is the sound to keep for a run that goes from start to end (ring
 // counts) and was heard best in the window starting at best: the margins and
 // the run, or when that is too long, clipMax of it around that window.
-func around(start, end, best int64) (from, to int64) {
+func around(start, end, best, window int64) (from, to int64) {
 	from, to = start-clipMargin, end+clipMargin
 	if to-from > clipMax {
-		mid := best + sound.Window/2
+		mid := best + window/2
 		from = max(from, min(mid-clipMax/2, to-clipMax))
 		to = from + clipMax
 	}
@@ -173,7 +174,7 @@ func (s *runSound) window(w sound.WindowResult) {
 		}
 		// The part around the best window, as if the run went on long after it.
 		best := s.base + samplesIn(o.at)
-		from := max(best+sound.Window/2-clipMax/2, s.base+samplesIn(o.from)-clipMargin, s.base)
+		from := max(best+int64(s.length)/2-clipMax/2, s.base+samplesIn(o.from)-clipMargin, s.base)
 		if total-from > pinAfter {
 			o.pinned = s.ring.cut(from, from+clipMax, best)
 		}
@@ -189,7 +190,7 @@ func (s *runSound) take(r sound.Run) []int16 {
 		return nil
 	}
 	start, end := s.base+samplesIn(r.From), s.base+samplesIn(r.To)
-	from, to := around(start, end, s.base+samplesIn(o.at))
+	from, to := around(start, end, s.base+samplesIn(o.at), int64(s.length))
 	// The ring has written over the start of it: the part set aside has it.
 	if from < s.ring.count()-ringLen && len(o.pinned) > 0 {
 		return o.pinned

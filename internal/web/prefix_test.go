@@ -48,6 +48,7 @@ func (crawlSetup) SetNaming(float64, float64) error          { return nil }
 func (crawlSetup) SetKeeping(int, int) error                 { return nil }
 func (crawlSetup) SetClips(bool, float64, int) error         { return nil }
 func (crawlSetup) SetSound(bool) error                       { return nil }
+func (crawlSetup) SetSoundModel(string) error                { return nil }
 func (crawlSetup) SetSpeciesInfo(bool) error                 { return nil }
 func (crawlSetup) SetHomeAssistant(HomeAssistantInput) error { return nil }
 func (crawlSetup) TestAlert(context.Context) error           { return nil }

@@ -121,7 +121,7 @@ func TestSavedSettingsLoadBackTheSame(t *testing.T) {
 		Species: filepath.Join(dir, "species.txt"), Counts: filepath.Join(dir, "counts.json"),
 		Country: "US", State: "US-OK", Places: filepath.Join(dir, "places.pack"),
 		Listen: "127.0.0.1:9000", Hosts: []string{"birdbox.lan"}, Threads: 3,
-		VisitGapSeconds: 45, NameMin: 0.6, CouldBeMin: 0.3, FirstMin: -1, FirstSeconds: 4, ClipMaxGB: 20, LogLevel: LogDebug,
+		VisitGapSeconds: 45, NameMin: 0.6, CouldBeMin: 0.3, FirstMin: -1, FirstSeconds: 4, ClipMaxGB: 20, LogLevel: LogDebug, SoundModel: SoundBirdnet3,
 		MQTT: MQTT{On: true, Host: "192.168.1.5", Port: 8883, TLS: true, User: "cam", Password: "s3cret pw",
 			Prefix: "homeassistant", PageURL: "http://192.168.1.20:8090"},
 		Cameras: []Camera{

@@ -61,6 +61,8 @@ type Place interface {
 // Sound is the program's listening: what listen.Hub is.
 type Sound interface {
 	SetOn(on bool)
+	// SetModel changes the model listened with, by its soundModel word.
+	SetModel(name string)
 	Status() listen.Status
 }
 
@@ -377,6 +379,29 @@ func (s *Setup) SetSound(on bool) error {
 		s.o.Sound.SetOn(on)
 	}
 	s.o.Log.Info("the sound setting was saved", "sound", on)
+	return nil
+}
+
+// SetSoundModel saves which model names the birds heard, and goes by it at
+// once. The cameras are not started again.
+func (s *Setup) SetSoundModel(name string) error {
+	if !config.ValidSoundModel(name) {
+		return errors.New("That is not a choice LiferCam knows.")
+	}
+	s.writer.Lock()
+	defer s.writer.Unlock()
+	c, err := s.change(func(c *config.Config) error {
+		c.SoundModel = name
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	s.use(c)
+	if s.o.Sound != nil {
+		s.o.Sound.SetModel(name)
+	}
+	s.o.Log.Info("the sound model setting was saved", "soundModel", name)
 	return nil
 }
 

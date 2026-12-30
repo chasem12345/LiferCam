@@ -57,6 +57,13 @@ type Run struct {
 	From, To time.Duration
 	// P is the best p of the run's windows.
 	P float64
+	// Windows is how many windows the run has, and Last the start of the last
+	// of them, counted as From is. They depend on the model's Shape, so nobody
+	// has to work them out from the run's length.
+	Windows int
+	Last    time.Duration
+	// Held is set by OneOff for a run that does not count yet.
+	Held bool
 	// Start and End are From and To on the clock, when Feed was given times.
 	Start, End time.Time
 }
@@ -175,7 +182,8 @@ func (l *Listener) window(ctx context.Context, start int, w []float32, closed *[
 			}
 			l.open[h.ID] = r
 		}
-		r.To, r.P = to, max(r.P, h.P)
+		r.To, r.Last, r.P = to, res.From, max(r.P, h.P)
+		r.Windows++
 		if !l.clock.IsZero() {
 			r.End = l.clock.Add(to)
 		}
@@ -193,6 +201,9 @@ func (l *Listener) window(ctx context.Context, start int, w []float32, closed *[
 	}
 	return nil
 }
+
+// Duration is the length of n samples.
+func Duration(n int) time.Duration { return duration(n) }
 
 // duration is the length of n samples.
 func duration(n int) time.Duration {

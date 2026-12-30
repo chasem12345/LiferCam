@@ -2,8 +2,8 @@ package store
 
 // What Home Assistant is told of birds heard (internal/homeassistant). All of
 // it is about live runs, and each question is bounded or served by an index, as
-// it is asked again every minute. Runs the owner marked "Not this bird" are
-// left out, as on the pages.
+// it is asked again every minute. Runs the owner marked "Not this bird" and
+// held runs are left out, as on the pages.
 
 import (
 	"database/sql"
@@ -15,7 +15,7 @@ import (
 // ok is false when it had never been heard by then.
 func (s *Store) HeardBefore(species string, t time.Time) (start time.Time, ok bool, err error) {
 	var n int64
-	err = s.db.QueryRow(`SELECT start_ms FROM heard WHERE species=? AND start_ms<? AND not_bird_ms=0 AND run IN `+liveRuns+
+	err = s.db.QueryRow(`SELECT start_ms FROM heard WHERE species=? AND start_ms<? AND not_bird_ms=0 AND held=0 AND run IN `+liveRuns+
 		` ORDER BY start_ms DESC LIMIT 1`, species, ms(t)).Scan(&n)
 	if errors.Is(err, sql.ErrNoRows) {
 		return time.Time{}, false, nil
@@ -29,7 +29,7 @@ func (s *Store) HeardBefore(species string, t time.Time) (start time.Time, ok bo
 // HeardUntil is when the species was last heard: the end of its newest run.
 func (s *Store) HeardUntil(species string) (end time.Time, ok bool, err error) {
 	var n int64
-	err = s.db.QueryRow(`SELECT end_ms FROM heard WHERE species=? AND not_bird_ms=0 AND run IN `+liveRuns+
+	err = s.db.QueryRow(`SELECT end_ms FROM heard WHERE species=? AND not_bird_ms=0 AND held=0 AND run IN `+liveRuns+
 		` ORDER BY start_ms DESC LIMIT 1`, species).Scan(&n)
 	if errors.Is(err, sql.ErrNoRows) {
 		return time.Time{}, false, nil
@@ -42,7 +42,7 @@ func (s *Store) HeardUntil(species string) (end time.Time, ok bool, err error) {
 
 // NewestHeard lists the newest n runs of sound, newest first.
 func (s *Store) NewestHeard(n int) ([]Heard, error) {
-	rows, err := s.db.Query(`SELECT camera, species, start_ms, end_ms, p, windows FROM heard WHERE not_bird_ms=0 AND run IN `+liveRuns+
+	rows, err := s.db.Query(`SELECT camera, species, start_ms, end_ms, p, windows FROM heard WHERE not_bird_ms=0 AND held=0 AND run IN `+liveRuns+
 		` ORDER BY start_ms DESC, p DESC LIMIT ?`, n)
 	if err != nil {
 		return nil, err

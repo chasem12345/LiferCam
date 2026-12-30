@@ -90,6 +90,9 @@ The models and the names file must already be in place.
   makes small birds easier to find; birds outside every box are not seen. Saving
   a change starts the camera again. A tick box cuts the boxes from the large
   stream, for more detail at more cost.
+- **Sound:** listen for birds or not, and which model names what is heard
+  (`soundModel`: `perch`, the default, or `birdnet3`;
+  [docs/sound.md](docs/sound.md)).
 - **Where the feeder is:** country and state or province from `places.pack`,
   or somewhere else. Saving it clears a `counts` setting.
 - **Where exactly:** latitude and longitude, optional, for sunrise and sunset
@@ -400,6 +403,7 @@ the stream. Which browsers play it, and what **Sharp** does:
 |---|---|
 | `LIFERCAM_MODELS`, `LIFERCAM_CONFIG` | tests that load the real models |
 | `LIFERCAM_SOUND_MODELS` | tests that load the sound models ([docs/sound.md](docs/sound.md)) |
+| `LIFERCAM_SOUND_V3` | tests that load the second sound model ([docs/sound.md](docs/sound.md)) |
 | `LIFERCAM_TEST_PHOTOS` | naming real bird pictures |
 | `LIFERCAM_BIRDID_REF` | the comparison with LiferList's reference answers |
 | `LIFERCAM_MEDIAMTX` | live RTSP tests against a local MediaMTX |

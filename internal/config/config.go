@@ -129,6 +129,11 @@ type Config struct {
 	// of the models folder. Load sets true when the file does not say.
 	Sound bool `json:"sound"`
 
+	// SoundModel is which model names the birds heard: "perch" (the default,
+	// Perch 2.0, files in the sound folder of the models folder) or "birdnet3"
+	// (files in the sound-birdnet3 folder; docs/sound.md).
+	SoundModel string `json:"soundModel"`
+
 	// SpeciesInfo fetches a short text and reference photos about a species the
 	// first time its page is opened (on unless turned off). Load sets true when
 	// the file does not say.
@@ -186,6 +191,9 @@ func (c *Config) Defaults() {
 			*p = v
 		}
 		*p = Expand(*p)
+	}
+	if c.SoundModel == "" {
+		c.SoundModel = SoundPerch
 	}
 	def(&c.Data, "~/lifercam/data")
 	def(&c.Models, "~/lifercam/models")
@@ -276,6 +284,8 @@ func Load(path string, missingOK bool) (*Config, error) {
 		return nil, fmt.Errorf("the settings file %s: keepClipDays must be from 0 to %d", path, MaxKeepClipDays)
 	case !ValidLogLevel(c.LogLevel):
 		return nil, fmt.Errorf("the settings file %s: logLevel must be info, debug or warn", path)
+	case !ValidSoundModel(c.SoundModel):
+		return nil, fmt.Errorf("the settings file %s: soundModel must be perch or birdnet3", path)
 	case !ValidGPU(c.GPU):
 		return nil, fmt.Errorf("the settings file %s: gpu must be off, finder or all", path)
 	case c.State != "" && c.Country == "":

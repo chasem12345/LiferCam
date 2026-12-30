@@ -1,9 +1,9 @@
 package sound
 
-// A second model, for the bench: the BirdNET+ V3.0 model (Apache-2.0,
-// K. Lisa Yang Center / TU Chemnitz), Zenodo record 24362980, version 3.0.1.
-// cmd/lcsound runs it beside Perch so the two can be measured on the same
-// sound. The live program does not use it.
+// A second model: the BirdNET+ V3.0 model (Apache-2.0, K. Lisa Yang Center /
+// TU Chemnitz), Zenodo record 24362980, version 3.0.1. The live program uses
+// it when the soundModel setting is "birdnet3"; Perch is the default.
+// cmd/lcsound runs either, so the two can be measured on the same sound.
 
 import (
 	"context"

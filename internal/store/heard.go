@@ -18,6 +18,10 @@ type Heard struct {
 	Start, End time.Time
 	P          float64 // the best of its windows
 	Windows    int
+	// Held marks a run that does not count yet: one window of a species that
+	// is unlikely here (sound.OneOff). It is in no list or number. A second
+	// hearing saves it again without the mark.
+	Held bool
 }
 
 // HeardSpecies is how often a species was heard, and from when to when.
@@ -38,9 +42,9 @@ func (s *Store) SaveHeard(run string, heard []Heard) error {
 	}
 	defer tx.Rollback() //nolint:errcheck // a no-op after Commit
 	for _, h := range heard {
-		if _, err := tx.Exec(`INSERT INTO heard (run, camera, species, start_ms, end_ms, p, windows) VALUES (?,?,?,?,?,?,?)
-			ON CONFLICT (run, camera, species, start_ms) DO UPDATE SET end_ms=excluded.end_ms, p=excluded.p, windows=excluded.windows`,
-			run, h.Camera, h.Species, ms(h.Start), ms(h.End), h.P, h.Windows); err != nil {
+		if _, err := tx.Exec(`INSERT INTO heard (run, camera, species, start_ms, end_ms, p, windows, held) VALUES (?,?,?,?,?,?,?,?)
+			ON CONFLICT (run, camera, species, start_ms) DO UPDATE SET end_ms=excluded.end_ms, p=excluded.p, windows=excluded.windows, held=excluded.held`,
+			run, h.Camera, h.Species, ms(h.Start), ms(h.End), h.P, h.Windows, h.Held); err != nil {
 			return err
 		}
 	}
@@ -66,7 +70,7 @@ func (s *Store) HeardOf(species string) (h HeardSpecies, ok bool, err error) {
 }
 
 func (s *Store) heard(where string, args ...any) ([]HeardSpecies, error) {
-	rows, err := s.db.Query(`SELECT v.species, COUNT(*), MIN(v.start_ms), MAX(v.end_ms) FROM heard v WHERE v.not_bird_ms=0 AND `+where+
+	rows, err := s.db.Query(`SELECT v.species, COUNT(*), MIN(v.start_ms), MAX(v.end_ms) FROM heard v WHERE v.not_bird_ms=0 AND v.held=0 AND `+where+
 		` GROUP BY v.species ORDER BY COUNT(*) DESC, MAX(v.end_ms) DESC, v.species`, args...)
 	if err != nil {
 		return nil, err
@@ -92,7 +96,7 @@ const longestHeard = 6 * time.Hour
 // HeardNear lists the species a camera heard in a live run at any moment from
 // from to to, in the order first heard.
 func (s *Store) HeardNear(camera string, from, to time.Time) ([]string, error) {
-	rows, err := s.db.Query(`SELECT species FROM heard WHERE camera=? AND start_ms>=? AND start_ms<=? AND end_ms>=? AND not_bird_ms=0 AND run IN `+liveRuns+`
+	rows, err := s.db.Query(`SELECT species FROM heard WHERE camera=? AND start_ms>=? AND start_ms<=? AND end_ms>=? AND not_bird_ms=0 AND held=0 AND run IN `+liveRuns+`
 		GROUP BY species ORDER BY MIN(start_ms), species`, camera, ms(from.Add(-longestHeard)), ms(to), ms(from))
 	if err != nil {
 		return nil, err
@@ -112,7 +116,7 @@ func (s *Store) HeardNear(camera string, from, to time.Time) ([]string, error) {
 // LastHeard is when the newest run of sound of any live run started.
 func (s *Store) LastHeard() (last time.Time, ok bool, err error) {
 	var a sql.NullInt64
-	if err = s.db.QueryRow(`SELECT MAX(start_ms) FROM heard WHERE not_bird_ms=0 AND run IN ` + liveRuns).Scan(&a); err != nil || !a.Valid {
+	if err = s.db.QueryRow(`SELECT MAX(start_ms) FROM heard WHERE not_bird_ms=0 AND held=0 AND run IN ` + liveRuns).Scan(&a); err != nil || !a.Valid {
 		return
 	}
 	return fromMS(a.Int64), true, nil

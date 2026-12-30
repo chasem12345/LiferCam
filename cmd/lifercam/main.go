@@ -143,6 +143,39 @@ func hassCameras(cams []config.Camera, health []box.Health) []homeassistant.Came
 	return out
 }
 
+// soundSpec is the sound model of one soundModel word, with its files in the
+// models folder.
+func soundSpec(name, models, edition string, card bool, log *slog.Logger) listen.Spec {
+	if name == config.SoundBirdnet3 {
+		return listen.Spec{Name: name, Dir: filepath.Join(models, "sound-birdnet3"), Files: []string{sound.V3File, sound.V3LabelFile},
+			Shape: sound.V3Shape, Load: loadSoundV3(edition, card)}
+	}
+	return listen.Spec{Name: config.SoundPerch, Dir: filepath.Join(models, "sound"), Load: loadSound(edition, card, log)}
+}
+
+// soundLink is the listening as the Settings page uses it.
+type soundLink struct {
+	*listen.Hub
+	spec func(name string) listen.Spec
+}
+
+func (l soundLink) SetModel(name string) { l.Hub.SetModel(l.spec(name)) }
+
+// loadSoundV3 is loadSound for the second model.
+func loadSoundV3(edition string, card bool) func(string) (listen.Model, error) {
+	return func(dir string) (listen.Model, error) {
+		m, err := sound.LoadV3(dir, sound.Options{Threads: 1, CUDA: card})
+		if err != nil {
+			return nil, err
+		}
+		if m.Labels.Edition != edition {
+			m.Close()
+			return nil, fmt.Errorf("the sound files are for the species list %s and the picture files for %s", m.Labels.Edition, edition)
+		}
+		return m, nil
+	}
+}
+
 // loadSound loads the sound model, on one thread so that the pictures keep the
 // processor. Its species ids must be those of the same edition as the picture
 // namer's, or the place would leave out the wrong ones.
@@ -168,18 +201,13 @@ func loadSound(edition string, card bool, log *slog.Logger) func(string) (listen
 // saveHeard keeps the runs of sound a camera has finished. Only runs with a
 // time on the clock can be filed, which a live camera's always have.
 func saveHeard(st *store.Store, run string) func(string, []sound.Run) error {
-	// The lengths of a window and of the step to the next.
-	const window = sound.Window / sound.SampleRate * time.Second
-	const hop = window / 2
 	return func(camera string, runs []sound.Run) error {
 		heard := make([]store.Heard, 0, len(runs))
 		for _, r := range runs {
 			if r.Start.IsZero() {
 				continue
 			}
-			// The windows of a run follow each other one step apart.
-			windows := 1 + int((r.To-r.From-window)/hop)
-			heard = append(heard, store.Heard{Camera: camera, Species: r.ID, Start: r.Start, End: r.End, P: r.P, Windows: windows})
+			heard = append(heard, store.Heard{Camera: camera, Species: r.ID, Start: r.Start, End: r.End, P: r.P, Windows: r.Windows, Held: r.Held})
 		}
 		return st.SaveHeard(run, heard)
 	}
@@ -323,6 +351,7 @@ func run() error {
 		noWeb      = flag.Bool("no-web", false, "do not serve the page")
 		dataDir    = flag.String("data", "", "folder for the database and pictures (default from the settings, ~/lifercam/data)")
 		modelsDir  = flag.String("models", "", "folder with the model files, the names file and the place pack (default from the settings, ~/lifercam/models)")
+		soundModel = flag.String("sound-model", "", "the model that names birds heard: perch or birdnet3 (default from the settings, perch)")
 		findModel  = flag.String("finder-model", "", "bench: a bird finder .onnx file to use in place of the one in the models folder")
 		findKind   = flag.String("finder-kind", birdid.FinderYOLOX, "bench: what kind the -finder-model file is: yolox or yolo26")
 		namesFile  = flag.String("names", "", "the bird names file (default from the settings; with -models, the bird_names file in that folder when there is one)")
@@ -380,6 +409,12 @@ func run() error {
 				cfg.Names = found[len(found)-1]
 			}
 		}
+	}
+	if *soundModel != "" {
+		if !config.ValidSoundModel(*soundModel) {
+			return fmt.Errorf("-sound-model must be perch or birdnet3, not %q", *soundModel)
+		}
+		cfg.SoundModel = *soundModel
 	}
 	if *namesFile != "" {
 		cfg.Names = config.Expand(*namesFile)
@@ -727,8 +762,11 @@ func run() error {
 		// Listening is the live program's alone: a replay stays as it was. The
 		// model is loaded when the first sound is there to score. Closed after
 		// the cameras, and before the store.
-		ears := listen.New(listen.Options{Dir: filepath.Join(cfg.Models, "sound"), On: cfg.Sound,
-			Load: loadSound(model.Labels.Edition, cfg.GPU == config.GPUAll, log), Allow: wh.HeardHere, FloorFor: wh.HeardFloor, Save: hassHeard(hass, runID, saveHeard(st, runID)), Keep: keepSound(st, runID), Log: log})
+		spec := func(name string) listen.Spec {
+			return soundSpec(name, cfg.Models, model.Labels.Edition, cfg.GPU == config.GPUAll, log)
+		}
+		first := spec(cfg.SoundModel)
+		ears := listen.New(listen.Options{Name: first.Name, Dir: first.Dir, Files: first.Files, Shape: first.Shape, Load: first.Load, On: cfg.Sound, Unlikely: wh.Unlikely, Allow: wh.HeardHere, FloorFor: wh.HeardFloor, Save: hassHeard(hass, runID, saveHeard(st, runID)), Keep: keepSound(st, runID), Log: log})
 		defer ears.Close()
 		bx = box.New(box.Deps{
 			Open: func(ctx context.Context, cam config.Camera) (box.Frames, error) {
@@ -789,7 +827,7 @@ func run() error {
 		srv.Health = func() any { return bx.Health() }
 		figures = func() { logFigures(log, bx.Health()) }
 		// The Settings page changes the cameras, the place and the naming.
-		sup = setup.New(setup.Options{Path: *cfgPath, Config: &fromFile, Box: bx, Place: wh, Sound: ears, Only: *camName, Log: log,
+		sup = setup.New(setup.Options{Path: *cfgPath, Config: &fromFile, Box: bx, Place: wh, Sound: soundLink{ears, spec}, Only: *camName, Log: log,
 			HomeAssistant: hassLink{hass}, SpeciesInfo: info, LogLevel: &level})
 		naming, srv.Setup = sup.Naming, sup
 		areas = sup.CameraAreas

@@ -53,6 +53,9 @@ var settingsTmpl = mk("settings", whereTmpl+head+`
   <form method="post" action="{{at "/settings/sound"}}" class="stack"><input type="hidden" name="next" value="/settings">
     <label class="switch"><input type="checkbox" name="listen" value="on"{{if .SoundOn}} checked{{end}}> Listen for birds</label>
     <div class="dim">Birds are named from each camera's sound, on this box. What is heard is listed apart from what is seen. A short sound clip is kept for each bird heard, even when video clips are off, and is cleared by their age and room settings.</div>
+    <label for="model">Name the sounds with</label>
+    <select id="model" name="model">{{range .Models}}<option value="{{.Value}}"{{if .On}} selected{{end}}>{{.Text}}</option>{{end}}</select>
+    <div class="dim">The other model needs its own files in the models folder. A bird that is unlikely here has to be heard twice within 10 minutes before it is listed.</div>
     <button>Save sound</button>
   </form>
   {{range .Sound}}<p>{{.}}</p>{{end}}

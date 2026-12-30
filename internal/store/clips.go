@@ -30,6 +30,7 @@ var addedColumns = []struct{ table, name, kind string }{
 	{"heard", "sound_file", "TEXT NOT NULL DEFAULT ''"},
 	{"heard", "sound_bytes", "INTEGER NOT NULL DEFAULT 0"},
 	{"heard", "not_bird_ms", "INTEGER NOT NULL DEFAULT 0"}, // when the owner took it out, 0 when not
+	{"heard", "held", "INTEGER NOT NULL DEFAULT 0"},        // 1: heard once and unlikely, not counted (heard.go)
 	{"visits", "area", "TEXT NOT NULL DEFAULT ''"},
 }
 

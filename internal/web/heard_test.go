@@ -110,12 +110,19 @@ func TestTheFeederListKeepsHeardButNotSeenApart(t *testing.T) {
 
 type soundSetup struct {
 	emptySetup
-	view SoundView
-	on   *bool
+	view  SoundView
+	on    *bool
+	model *string
 }
 
 func (s soundSetup) Overview() Overview     { return Overview{Sound: s.view} }
 func (s soundSetup) SetSound(on bool) error { *s.on = on; return nil }
+func (s soundSetup) SetSoundModel(name string) error {
+	if s.model != nil {
+		*s.model = name
+	}
+	return nil
+}
 
 func TestTheSoundSwitch(t *testing.T) {
 	f := newFixture(t)
@@ -149,5 +156,24 @@ func TestSettingsSayWhenTheSoundFilesAreMissing(t *testing.T) {
 	got := strings.Join(soundLines(SoundView{On: true, Missing: true}), " ")
 	if got != "Not listening: the sound files are not in the models folder." {
 		t.Error(got)
+	}
+}
+
+func TestTheSoundModelIsChosenOnSettings(t *testing.T) {
+	f := newFixture(t)
+	on, model := false, ""
+	v := SoundView{On: true, Model: "birdnet3", Window: 3 * time.Second,
+		Cameras: []SoundCamera{{Name: "Feeder", State: "listening", Windows: 2}}}
+	srv := httptest.NewServer((&Server{Store: f.st, Setup: soundSetup{view: v, on: &on, model: &model}}).Handler())
+	defer srv.Close()
+	_, body := get(t, srv, "/settings")
+	want(t, "settings", body, `<option value="birdnet3" selected>`, "2 windows of 3 seconds scored")
+	code, _, _ := post(t, srv, "/settings/sound", url.Values{"listen": {"on"}, "model": {"perch"}}, nil)
+	if code != 303 || model != "perch" {
+		t.Errorf("%d %q", code, model)
+	}
+	model = ""
+	if code, _, _ := post(t, srv, "/settings/sound", url.Values{"listen": {"on"}, "model": {"x"}}, nil); code == 303 || model != "" {
+		t.Errorf("an unknown model: %d %q", code, model)
 	}
 }

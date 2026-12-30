@@ -3,14 +3,22 @@
 `internal/sound` names birds from sound with Perch 2.0 (Google, Apache 2.0, in
 the converted and split form LiferList made; the notice to ship beside the
 files is `internal/notices/texts/perch-NOTICE.txt`). The live program listens with it
-(`internal/listen`), and `cmd/lcsound` runs it on files.
+(`internal/listen`), and `cmd/lcsound` runs it on files. A second model can be
+chosen instead (below); Perch is the default.
 
 ## Listening in the live program
 
 While `lifercam` watches its cameras it also listens to them. A replay does not
 listen.
 
-- **Files:** the three below, in `<models>/sound/`. Without them the program
+- **Which model:** **Name the sounds with** on the Settings page (`soundModel`
+  in `lifercam.json`): `perch` (the default) or `birdnet3`, the BirdNET+ V3.0
+  model (below). It applies at once: the runs open on the old model are ended
+  and saved, and the other model is loaded when there is next sound to score.
+  `-sound-model` sets it from the command line for that start; saving the
+  Sound settings on the page replaces it.
+- **Files:** for Perch the three below, in `<models>/sound/`; for `birdnet3` the
+  two under "A second model", in `<models>/sound-birdnet3/`. Without them the program
   works as before and the Settings page says it is not listening because they
   are missing. Files added later are noticed within a minute.
 - **Switch:** **Listen for birds** on the Settings page (`sound` in
@@ -35,10 +43,11 @@ listen.
 - **Sound that stops by itself** while the pictures go on: the camera's state
   says the sound stopped. It comes back when the camera sends it again on the
   same connection, or when the watching ffmpeg is next started.
-- **One model** for all cameras, on one thread. It is loaded when there is
+- **One model** at a time, for all cameras, on one thread. It is loaded when there is
   first sound to score, and unloaded when listening is off or no camera is
   left.
-- **Falling behind:** at most 4 windows of a camera wait. Past that the oldest
+- **Falling behind:** at most 10 seconds of a camera's sound waits (4 windows
+  of Perch, 6 of the other model). Past that the oldest
   is dropped, the runs open on that camera end, and the drop is counted. The
   window that would have joined the dropped sound to the next is lost with it.
 - **Gaps:** a stream that stops, or a pause of more than 4 seconds, ends the
@@ -50,8 +59,9 @@ listen.
 - **Rare this month:** a bird that is rare in the state in this month has to
   be heard more clearly (below). Settings counts the sounds left out by these
   two rules.
+- **An unlikely bird** has to be heard twice (below).
 - **Stored:** table `heard`: run, camera, species, start, end, best p, number
-  of windows. A run is written when it ends (so a bird singing now is not on
+  of windows, and whether it is held. A run is written when it ends (so a bird singing now is not on
   the page yet), and at shutdown. Nothing clears these rows. Each run also
   keeps a short recording (below).
 - **Pages:** Today lists what was heard that day, one line a species, with
@@ -72,6 +82,38 @@ listen.
   the Feeder list. No recording is made for a species while it is ruled out.
 - **Not done, on purpose for now:** what is heard does not help name pictures
   (it changed as many names for the worse as for the better when tried).
+
+## A bird that is unlikely here has to be heard twice
+
+LiferCam's own rule, for both models (`sound.OneOff`). Each gives a passing
+score now and then to a bird that is seldom recorded in the place, in one
+window and never again.
+
+- **Unlikely:** under 0.002 of the state's records for the month (one record in
+  500), by the same `share` as the rule above (`sound.UnlikelyShare`). With no
+  table for the state and month nothing is unlikely and the rule does nothing.
+  A species with no record in the state is never heard at all, as before.
+- **It counts** once it has been heard in at least 2 windows
+  (`sound.ConfirmWindows`) within 10 minutes (`sound.ConfirmWithin`) on one
+  camera. Both windows may be in one run.
+- **Until then it is held:** saved with `heard.held = 1`, with its recording,
+  and logged ("held until heard again"). It is on no page, in no number, is not
+  sent to Home Assistant, and its recording is not one of those kept back from
+  clearing. A second hearing in time releases both, and Home Assistant is then
+  told. Held rows are never deleted, so they can be looked over:
+  `SELECT * FROM heard WHERE held=1`.
+- What was held before a restart is not released by a hearing after it.
+- Likely species are not touched.
+
+The line is twice the rare-bird rule's 0.001 on purpose. Of four one-off birds
+seen on the bench on 26 Dec in Oklahoma, only the Lapland Longspur (share
+0.0008) is under 0.001; Mountain Bluebird is 0.0010, Sandhill Crane 0.0016 and
+Least Sandpiper 0.0018. It was chosen with those four in hand and nobody has
+checked the recordings by ear, so it is a first setting. A bird that really
+calls once (a flyover) is lost to the lists, though its row and recording stay.
+
+Windows overlap by half, so one call on a window's edge is in two windows and
+passes the rule. The rule removes a single passing window, not every mistake.
 
 ## The sound of a heard bird
 
@@ -165,7 +207,8 @@ LiferList's rules, so both give the same answer for the same sound.
 
 - Sound is 32 kHz mono, int16 / 32768. Files and streams are decoded by ffmpeg
   with `aresample=32000,aformat=sample_fmts=s16:channel_layouts=mono`.
-- A window is 5 s; a new one starts every 2.5 s.
+- A window is 5 s; a new one starts every 2.5 s. (The other model: 3 s, every
+  1.5 s. A run's window count and length come from the model's shape.)
 - Each window is scaled **after cutting** so its peak is 0.25 (float32
   arithmetic). A window of zeros is left alone. The graph does not normalise.
 - `p = sigmoid(0.97 * logit - 10)`. A species takes the best of its labels; a
@@ -223,15 +266,18 @@ More flags, for measuring:
   tenth of a recording, second by second: third-octave band levels, standing
   tones and mains hum at 60 Hz and its harmonics.
 
-## A second model, on the bench only
+## A second model
 
-`lcsound -model birdnet3 -models <folder>` scores with the BirdNET+ V3.0 model
+The live program with `soundModel` set to `birdnet3`, and
+`lcsound -model birdnet3 -models <folder>`, score with the BirdNET+ V3.0 model
 (Apache-2.0, K. Lisa Yang Center / TU Chemnitz; Zenodo record 24362980, version
-3.0.1). The live program does not use it and no image ships it. Its
-acceptable-use policy asks other programs not to use its name as if it endorsed
+3.0.1). No image ships it, and it is not the default: whether to switch has not
+been decided. It hears more on the bench, but nobody has checked by ear which
+of the two is right more often. Its acceptable-use policy asks other programs not to use its name as if it endorsed
 them, so it is credited as a model and no LiferCam feature is named after it.
 
-The folder holds `BirdNET+_V3.0_Global_12K_FP32.onnx`, the publisher's licence
+The folder (`<models>/sound-birdnet3/` for the live program) holds
+`BirdNET+_V3.0_Global_12K_FP32.onnx`, the publisher's licence
 and use policy, and `birdnet3-avilist.json`, made from the publisher's labels:
 
 ```sh
@@ -255,7 +301,11 @@ go run ./tools/birdnet3map -labels BirdNET+_V3.0_Global_12K_Labels.csv \
 `go test ./internal/sound ./internal/listen ./cmd/lcsound` needs no model.
 `./internal/soundclip` tests the picture without anything, and the recording and
 cleaning when ffmpeg is installed.
-`LIFERCAM_SOUND_MODELS=<folder>` adds the tests on the real files. With
+With `-places`, `lcsound` also applies the one-off rule, file by file: a held
+run is marked `(held)` and a summary lists what was held.
+
+`LIFERCAM_SOUND_MODELS=<folder>` adds the tests on the real files, and
+`LIFERCAM_SOUND_V3=<folder>` those on the second model's. With
 `LIFERCAM_MEDIAMTX=<binary>` and `LIFERCAM_SOUND_FILE=<recording with a bird>`
 as well, `internal/listen` listens to a test stream through a stop and a start.
 `tools/soundref/soundref.py` does the same work with Python's ONNX Runtime and

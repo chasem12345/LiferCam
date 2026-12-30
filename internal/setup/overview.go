@@ -50,12 +50,13 @@ func (s *Setup) Overview() web.Overview {
 		}
 		out.Cameras = append(out.Cameras, card)
 	}
-	out.Sound.On = c.Sound
+	out.Sound.On, out.Sound.Model = c.Sound, c.SoundModel
 	out.LogLevel = c.LogLevel
 	out.SpeciesInfo = c.SpeciesInfo
 	if s.o.Sound != nil {
 		st := s.o.Sound.Status()
 		out.Sound.Missing, out.Sound.Broken, out.Sound.LeftOut = st.Missing, st.Broken, st.LeftOut
+		out.Sound.Window = st.Window
 		for _, cam := range c.Cameras {
 			if h, ok := health[cam.Name]; ok && h.Sound != nil {
 				out.Sound.Cameras = append(out.Sound.Cameras, web.SoundCamera{Name: cam.Name, State: h.Sound.State, Why: h.Sound.Why,

@@ -45,7 +45,7 @@ func SoundPicture(soundFile string) string {
 	return strings.TrimSuffix(soundFile, ".m4a") + ".png"
 }
 
-const heardCols = `v.rowid, v.run, v.camera, v.species, v.start_ms, v.end_ms, v.p, v.windows, v.sound_file, v.not_bird_ms`
+const heardCols = `v.rowid, v.run, v.camera, v.species, v.start_ms, v.end_ms, v.p, v.windows, v.sound_file, v.not_bird_ms, v.held`
 
 func (s *Store) heardRuns(rest string, args ...any) ([]HeardRun, error) {
 	rows, err := s.db.Query(`SELECT `+heardCols+` FROM heard v WHERE `+rest, args...)
@@ -57,7 +57,7 @@ func (s *Store) heardRuns(rest string, args ...any) ([]HeardRun, error) {
 	for rows.Next() {
 		var h HeardRun
 		var start, end, not int64
-		if err := rows.Scan(&h.ID, &h.Run, &h.Camera, &h.Species, &start, &end, &h.P, &h.Windows, &h.SoundFile, &not); err != nil {
+		if err := rows.Scan(&h.ID, &h.Run, &h.Camera, &h.Species, &start, &end, &h.P, &h.Windows, &h.SoundFile, &not, &h.Held); err != nil {
 			return nil, err
 		}
 		h.Start, h.End, h.NotBird = fromMS(start), fromMS(end), not != 0
@@ -68,16 +68,16 @@ func (s *Store) heardRuns(rest string, args ...any) ([]HeardRun, error) {
 
 // HeardRuns lists the runs of sound that started in [from, to), newest first:
 // of one run of the program, or with run "" of every live one. Those the owner
-// took out are listed too.
+// took out are listed too; held ones are not.
 func (s *Store) HeardRuns(run string, from, to time.Time) ([]HeardRun, error) {
 	where, args := visitScope("v.run", run, from, to)
-	return s.heardRuns(where+` ORDER BY v.start_ms DESC, v.rowid DESC`, args...)
+	return s.heardRuns(where+` AND v.held=0 ORDER BY v.start_ms DESC, v.rowid DESC`, args...)
 }
 
 // NewestSounds lists up to n of a species' newest runs that still have their
 // recording and were not taken out.
 func (s *Store) NewestSounds(species string, n int) ([]HeardRun, error) {
-	return s.heardRuns(`v.species=? AND v.sound_file<>'' AND v.not_bird_ms=0 AND v.run IN `+liveRuns+`
+	return s.heardRuns(`v.species=? AND v.sound_file<>'' AND v.not_bird_ms=0 AND v.held=0 AND v.run IN `+liveRuns+`
 		ORDER BY v.start_ms DESC, v.rowid DESC LIMIT ?`, species, n)
 }
 
@@ -148,9 +148,9 @@ func (s *Store) SaveSound(run, camera, species string, start time.Time, sound, p
 // soundClips lists the recordings of heard birds, oldest first, for the
 // clearing of clips. The first and the newest recording of each species are
 // marked to be kept, as the clips of a species' first and newest visit are. A
-// recording the owner said is not that bird holds no such place.
+// recording the owner said is not that bird, or a held one, holds no such place.
 func (s *Store) soundClips() ([]clip, error) {
-	rows, err := s.db.Query(`SELECT v.rowid, v.run, v.sound_file, v.sound_bytes, v.start_ms, v.end_ms, v.species, v.not_bird_ms FROM heard v
+	rows, err := s.db.Query(`SELECT v.rowid, v.run, v.sound_file, v.sound_bytes, v.start_ms, v.end_ms, v.species, v.not_bird_ms + v.held FROM heard v
 		WHERE v.sound_file<>'' AND v.run IN ` + liveRuns + ` ORDER BY v.start_ms, v.rowid`)
 	if err != nil {
 		return nil, err

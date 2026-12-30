@@ -106,6 +106,8 @@ type tool struct {
 	rows  *csv.Writer
 	// floorFor is a species' own floor by the place, nil without one.
 	floorFor func(string) float64
+	// unlikely is which species the one-off rule is for, nil without a place.
+	unlikely func(string) bool
 	windows  *json.Encoder
 	out      io.Writer
 	took     []time.Duration // every scored window of every file
@@ -155,6 +157,7 @@ func run(ctx context.Context, o options, files []string, out io.Writer) (err err
 		listed := t.allow
 		t.allow = func(id string) bool { return (listed == nil || listed(id)) && sound.HeardHere(place, id) }
 		t.floorFor = func(id string) float64 { return sound.HeardFloor(place, id) }
+		t.unlikely = func(id string) bool { return sound.Unlikely(place, id) }
 		fmt.Fprintf(out, "place: %s\n", place.Describe())
 	}
 	if o.filter != "" {
@@ -267,12 +270,19 @@ func (t *tool) file(ctx context.Context, path string) error {
 	}
 	runs = append(runs, closed...)
 	sound.SortRuns(runs)
+	// The one-off rule, over the runs in the order they closed (no run is
+	// released here: one file is judged in one call).
+	(&sound.OneOff{Unlikely: t.unlikely}).Judge(runs)
 	if writeErr != nil {
 		return writeErr
 	}
 
 	for _, r := range runs {
-		fmt.Fprintf(t.out, "  %8s - %-8s  %.3f  %s\n", clock(r.From), clock(r.To), r.P, t.label(r.ID))
+		held := ""
+		if r.Held {
+			held = "  (held)"
+		}
+		fmt.Fprintf(t.out, "  %8s - %-8s  %.3f  %s%s\n", clock(r.From), clock(r.To), r.P, t.label(r.ID), held)
 	}
 	fmt.Fprintf(t.out, "  summary: %s of sound, %d windows", clock(time.Duration(total)*time.Second/sound.SampleRate), windows)
 	if t.o.quiet > 0 {
@@ -299,6 +309,27 @@ func (t *tool) file(ctx context.Context, path string) error {
 	fmt.Fprintf(t.out, "  species heard (p >= %g, or the species' own floor by the place): %d\n", t.o.floor, len(heardAll))
 	for _, s := range heardAll {
 		fmt.Fprintf(t.out, "    best %.3f in %4d windows  %s\n", s.P, species[s.ID].windows, t.label(s.ID))
+	}
+	if t.unlikely != nil {
+		counted := map[string]bool{}
+		held := map[string]int{}
+		for _, r := range runs {
+			if r.Held {
+				held[r.ID] += r.Windows
+			} else {
+				counted[r.ID] = true
+			}
+		}
+		fmt.Fprintf(t.out, "  after the one-off rule: %d species\n", len(counted))
+		for _, s := range heardAll {
+			if n := held[s.ID]; n > 0 {
+				note := "not counted at all"
+				if counted[s.ID] {
+					note = "counted at other times"
+				}
+				fmt.Fprintf(t.out, "    held %d window(s), %s: %s\n", n, note, t.label(s.ID))
+			}
+		}
 	}
 	if t.o.top > 0 && len(all) > 0 {
 		fmt.Fprintf(t.out, "  %d best species by their best window, heard or not:\n", min(t.o.top, len(all)))

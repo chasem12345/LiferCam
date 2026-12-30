@@ -14,7 +14,9 @@ func hassHeard(hass *homeassistant.Bridge, run string, save func(string, []sound
 			return err
 		}
 		for _, r := range runs {
-			if !r.Start.IsZero() { // as saveHeard: without a time it was not kept
+			// As saveHeard: without a time it was not kept. A held run is not
+			// told of; when it is released it comes here again without the mark.
+			if !r.Start.IsZero() && !r.Held {
 				hass.Heard(run, store.Heard{Camera: camera, Species: r.ID, Start: r.Start, End: r.End, P: r.P})
 			}
 		}

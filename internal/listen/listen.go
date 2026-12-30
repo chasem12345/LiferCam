@@ -22,6 +22,7 @@ import (
 	"path/filepath"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"lifercam/internal/sound"
@@ -80,6 +81,33 @@ type Status struct {
 	// because it is never recorded here, or is rare here this month and was
 	// not heard clearly enough.
 	LeftOut int64 `json:"leftOut"`
+	// Model is the soundModel word of the model in use, and Window how long
+	// its windows are.
+	Model  string        `json:"model"`
+	Window time.Duration `json:"-"`
+}
+
+// Spec is one sound model the hub can listen with.
+type Spec struct {
+	// Name is the soundModel setting's word for it.
+	Name string
+	// Dir holds its files, and Files names them; nil means Perch's.
+	Dir   string
+	Files []string
+	// Shape is how it wants sound cut; the zero Shape means Perch's.
+	Shape sound.Shape
+	// Load loads it from Dir. Required.
+	Load func(dir string) (Model, error)
+}
+
+func (s Spec) filled() Spec {
+	if s.Files == nil {
+		s.Files = []string{sound.BackboneFile, sound.HeadFile, sound.LabelFile}
+	}
+	if s.Shape == (sound.Shape{}) {
+		s.Shape = sound.PerchShape
+	}
+	return s
 }
 
 // Options are what New needs. Zero times mean the defaults.
@@ -88,6 +116,15 @@ type Options struct {
 	Dir string
 	// Load loads the model from Dir. Required.
 	Load func(dir string) (Model, error)
+	// Name, Files and Shape describe that model as a Spec does; left out, it
+	// is Perch. SetModel changes all of it.
+	Name  string
+	Files []string
+	Shape sound.Shape
+	// Unlikely, when set, says which species must be heard twice before they
+	// count here and now (sound.OneOff). Their runs are saved as held until
+	// then.
+	Unlikely func(id string) bool
 	// Open opens a camera's sound. FFmpeg is used when nil.
 	Open func(ctx context.Context, cam Camera) (Stream, error)
 	// FFmpeg is the program to run ("ffmpeg").
@@ -119,7 +156,9 @@ type Options struct {
 	// Reload how long after a failed load the next is tried (10 min), and Idle
 	// how long the model stays in memory with no camera (30 s).
 	Recheck, Reload, Idle time.Duration
-	// Waiting is how many windows of one camera may wait for the worker (4).
+	// Waiting is how many windows of one camera may wait for the worker (4, of
+	// Perch's length: a model with a shorter step may have as many more as fit
+	// in the same time).
 	Waiting int
 }
 
@@ -158,7 +197,13 @@ type Hub struct {
 	shared  map[string]*Shared
 	changed chan struct{} // closed and replaced when on or broken changes
 
-	model Model // the worker's alone
+	spec Spec         // the model in use; under mu
+	gen  int          // goes up when spec changes; under mu
+	hop  atomic.Int64 // spec.Shape.Hop, for the readers
+
+	model    Model                    // the worker's alone
+	modelGen int                      // the worker's alone: the gen model is of
+	oneOff   map[string]*sound.OneOff // the worker's alone, by camera
 
 	keep chan kept     // nil when no sound is kept
 	kept chan struct{} // closed when what was queued has been written
@@ -193,7 +238,9 @@ func New(o Options) *Hub {
 		o.Open = ffmpegOpener(o.FFmpeg)
 	}
 	h := &Hub{o: o, on: o.On, wake: make(chan struct{}, 1), stop: make(chan struct{}), done: make(chan struct{}),
-		count: map[string]*counters{}, shared: map[string]*Shared{}, changed: make(chan struct{})}
+		count: map[string]*counters{}, shared: map[string]*Shared{}, changed: make(chan struct{}),
+		spec: Spec{Name: o.Name, Dir: o.Dir, Files: o.Files, Shape: o.Shape, Load: o.Load}.filled(), oneOff: map[string]*sound.OneOff{}}
+	h.hop.Store(int64(h.spec.Shape.Hop))
 	if o.Keep != nil {
 		h.keep, h.kept = make(chan kept, keepQueue), make(chan struct{})
 		go h.keeper()
@@ -216,6 +263,29 @@ func (h *Hub) SetOn(on bool) {
 	h.signal()
 }
 
+// SetModel changes the model listened with. The runs open on the old one are
+// ended and saved, and the new one is loaded when there is next a window to
+// score. A spec with the name in use changes nothing.
+func (h *Hub) SetModel(s Spec) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if s.Name == h.spec.Name {
+		return
+	}
+	h.spec = s.filled()
+	h.gen++
+	h.hop.Store(int64(h.spec.Shape.Hop))
+	h.broken, h.retryAt = false, time.Time{}
+	clear(h.count) // the old model's times say nothing of the new one's
+	h.signal()
+}
+
+func (h *Hub) current() (Spec, int) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.spec, h.gen
+}
+
 // signal tells the ears and the worker that something changed. The caller
 // holds mu.
 func (h *Hub) signal() {
@@ -233,8 +303,9 @@ func (h *Hub) poke() {
 
 // missing says whether a model file is not there.
 func (h *Hub) missing() bool {
-	for _, f := range []string{sound.BackboneFile, sound.HeadFile, sound.LabelFile} {
-		if st, err := os.Stat(filepath.Join(h.o.Dir, f)); err != nil || st.Mode()&fs.ModeType != 0 {
+	spec, _ := h.current()
+	for _, f := range spec.Files {
+		if st, err := os.Stat(filepath.Join(spec.Dir, f)); err != nil || st.Mode()&fs.ModeType != 0 {
 			return true
 		}
 	}
@@ -266,7 +337,8 @@ func (h *Hub) Status() Status {
 	missing := h.missing()
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	return Status{On: h.on, Missing: missing, Broken: h.broken, Loaded: h.loaded, LeftOut: h.leftOut}
+	return Status{On: h.on, Missing: missing, Broken: h.broken, Loaded: h.loaded, LeftOut: h.leftOut,
+		Model: h.spec.Name, Window: sound.Duration(h.spec.Shape.Window)}
 }
 
 // Close keeps what was heard, ends every ear and unloads the model. It is safe
@@ -299,7 +371,7 @@ func (h *Hub) push(e *Ear, it item) {
 				waiting++
 			}
 		}
-		if waiting >= h.o.Waiting {
+		if waiting >= max(h.o.Waiting, h.o.Waiting*sound.Hop/h.spec.Shape.Hop) {
 			// The oldest window goes. What follows it no longer joins up with
 			// what came before.
 			i := slices.IndexFunc(e.queue, func(q item) bool { return q.samples != nil })
@@ -362,7 +434,7 @@ func (h *Hub) work() {
 	var empty time.Time // since when there has been no ear
 	for {
 		h.mu.Lock()
-		on, ears := h.on, len(h.ears)
+		on, ears, gen := h.on, len(h.ears), h.gen
 		h.mu.Unlock()
 		switch {
 		case ears > 0:
@@ -370,7 +442,7 @@ func (h *Hub) work() {
 		case empty.IsZero():
 			empty = time.Now()
 		}
-		if !on || (ears == 0 && time.Since(empty) >= h.o.Idle) {
+		if !on || gen != h.modelGen || (ears == 0 && time.Since(empty) >= h.o.Idle) {
 			h.unload()
 		}
 		if e, it, ok := h.take(); ok {
@@ -389,6 +461,14 @@ func (h *Hub) work() {
 // handle does one item. Only the worker calls it, so it alone uses an ear's
 // Listener.
 func (h *Hub) handle(e *Ear, it item) {
+	spec, gen := h.current()
+	if e.gen != gen {
+		// Another model: what the old one heard ends here.
+		h.save(e, e.listener.Break())
+		e.sounds.restart()
+		e.listen(spec, gen)
+		e.lost = false
+	}
 	if it.bye != nil {
 		h.save(e, e.listener.Break())
 		e.sounds.restart()
@@ -410,7 +490,7 @@ func (h *Hub) handle(e *Ear, it item) {
 	h.mu.Lock()
 	skip := !h.on || e.closing
 	h.mu.Unlock()
-	if skip || !h.load() {
+	if skip || !h.load(spec, gen) {
 		e.lost = true // what was not scored is a gap
 		return
 	}
@@ -427,7 +507,23 @@ func (h *Hub) save(e *Ear, runs []sound.Run) {
 	if len(runs) == 0 || h.o.Save == nil {
 		return
 	}
-	err := h.o.Save(e.cam.Name, runs)
+	o := h.oneOff[e.cam.Name]
+	if o == nil {
+		o = &sound.OneOff{Unlikely: h.o.Unlikely}
+		h.oneOff[e.cam.Name] = o
+	}
+	released := o.Judge(runs)
+	for _, r := range runs {
+		if r.Held {
+			h.o.Log.Info("heard once, and unlikely here: held until heard again", "camera", e.cam.Name, "species", r.ID, "p", r.P)
+		}
+	}
+	for _, r := range released {
+		h.o.Log.Info("heard again: a held sound counts now", "camera", e.cam.Name, "species", r.ID, "heard", r.Start)
+	}
+	// Those released are saved again, ahead of what released them; their sound
+	// was kept when they were first saved.
+	err := h.o.Save(e.cam.Name, append(released, runs...))
 	if err != nil {
 		h.o.Log.Error("what was heard could not be saved", "camera", e.cam.Name, "error", err)
 	}
@@ -435,10 +531,11 @@ func (h *Hub) save(e *Ear, runs []sound.Run) {
 }
 
 // load brings the model into memory when it is not there.
-func (h *Hub) load() bool {
-	if h.model != nil {
+func (h *Hub) load(spec Spec, gen int) bool {
+	if h.model != nil && h.modelGen == gen {
 		return true
 	}
+	h.unload()
 	h.mu.Lock()
 	wait := h.broken && time.Now().Before(h.retryAt)
 	h.mu.Unlock()
@@ -446,7 +543,7 @@ func (h *Hub) load() bool {
 		return false
 	}
 	start := time.Now()
-	m, err := h.o.Load(h.o.Dir)
+	m, err := spec.Load(spec.Dir)
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if err != nil {
@@ -455,8 +552,8 @@ func (h *Hub) load() bool {
 		h.signal()
 		return false
 	}
-	h.model, h.loaded, h.broken = m, true, false
-	h.o.Log.Info("the sound model is loaded", "took", time.Since(start).Round(time.Millisecond))
+	h.model, h.modelGen, h.loaded, h.broken = m, gen, true, false
+	h.o.Log.Info("the sound model is loaded", "model", spec.Name, "took", time.Since(start).Round(time.Millisecond))
 	return true
 }
 
@@ -473,7 +570,13 @@ func (h *Hub) unload() {
 }
 
 // scorer is an ear's way to the shared model. It runs on the worker.
-type scorer struct{ h *Hub }
+type scorer struct {
+	h     *Hub
+	shape sound.Shape
+}
+
+// Shape is the model's, so that the Listener cuts the sound as it wants it.
+func (s scorer) Shape() sound.Shape { return s.shape }
 
 func (s scorer) Window(ctx context.Context, samples []float32) ([]sound.Score, error) {
 	scores, err := s.h.model.Window(ctx, samples)

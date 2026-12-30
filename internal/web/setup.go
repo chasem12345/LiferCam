@@ -51,6 +51,9 @@ type Setup interface {
 	TestAlert(ctx context.Context) error
 	// SetSound sets whether the cameras are listened to for birds.
 	SetSound(on bool) error
+	// SetSoundModel sets which model names the birds heard ("perch" or
+	// "birdnet3").
+	SetSoundModel(name string) error
 	// SetSpeciesInfo sets whether a text and photos about a species are fetched.
 	SetSpeciesInfo(on bool) error
 	// SetLogLevel sets how much the program writes in its log ("info", "debug"
@@ -157,7 +160,9 @@ type SoundView struct {
 	On bool
 	// Missing and Broken say the sound files are not there, or did not load.
 	Missing, Broken bool
-	LeftOut         int64 // birds heard and left out as never recorded here
+	LeftOut         int64         // birds heard and left out as never recorded here
+	Model           string        // the soundModel setting
+	Window          time.Duration // how long its windows are
 	Cameras         []SoundCamera
 }
 
@@ -323,6 +328,7 @@ type settingsData struct {
 	ClipSpace string
 	SoundOn   bool
 	Sound     []string // the status lines under the switch
+	Models    []option // the models sound can be named with
 	Box       []row
 	Behind    []string
 	HA        haForm
@@ -387,6 +393,7 @@ func (s *Server) fillSettings(d *settingsData, done string) {
 	d.Space = s.spaceLine()
 	d.Folder, d.Database = s.Store.Folder(), "The database takes "+keep.Size(s.Store.DatabaseBytes())+"."
 	d.SoundOn, d.Sound = o.Sound.On, soundLines(o.Sound)
+	d.Models = soundModels(o.Sound.Model)
 	d.AboutOn = o.SpeciesInfo
 	d.Log = logChoices(o.LogLevel)
 	d.Where = s.whereView()
@@ -664,8 +671,19 @@ func (s *Server) setClips(w http.ResponseWriter, r *http.Request) {
 
 // ---- one camera ----
 
+func soundModels(current string) []option {
+	return []option{
+		{Value: config.SoundPerch, Text: "Perch 2.0 (the usual one)", On: current != config.SoundBirdnet3},
+		{Value: config.SoundBirdnet3, Text: "BirdNET+ V3.0 model", On: current == config.SoundBirdnet3},
+	}
+}
+
 // soundLines say in plain words how listening is going.
 func soundLines(v SoundView) []string {
+	seconds := "5"
+	if v.Window > 0 {
+		seconds = strconv.FormatFloat(v.Window.Seconds(), 'f', -1, 64)
+	}
 	switch {
 	case v.Missing:
 		return []string{"Not listening: the sound files are not in the models folder."}
@@ -686,7 +704,7 @@ func soundLines(v SoundView) []string {
 			line = c.Name + ": this camera sends no sound."
 		}
 		if c.Windows > 0 {
-			line += fmt.Sprintf(" %s of 5 seconds scored, %d dropped, %.0f ms each.", plural(int(c.Windows), "window", "windows"), c.Dropped, c.WindowMS)
+			line += fmt.Sprintf(" %s of %s seconds scored, %d dropped, %.0f ms each.", plural(int(c.Windows), "window", "windows"), seconds, c.Dropped, c.WindowMS)
 		}
 		out = append(out, line)
 	}
@@ -702,9 +720,20 @@ func (s *Server) setSound(w http.ResponseWriter, r *http.Request) {
 		s.refuse(w, r, "That is not a choice LiferCam knows.")
 		return
 	}
+	model := r.PostFormValue("model")
+	if model != "" && !config.ValidSoundModel(model) {
+		s.refuse(w, r, "That is not a choice LiferCam knows.")
+		return
+	}
 	if err := s.Setup.SetSound(on == "on"); err != nil {
 		s.refuse(w, r, err.Error())
 		return
+	}
+	if model != "" {
+		if err := s.Setup.SetSoundModel(model); err != nil {
+			s.refuse(w, r, err.Error())
+			return
+		}
 	}
 	if on == "on" {
 		s.done(w, r, "sound")

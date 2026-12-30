@@ -173,6 +173,9 @@ func eventually(t *testing.T, what string, ok func() bool) {
 	}
 }
 
+// hopBytes is one hop of Perch's sound as 16-bit samples.
+const hopBytes = 2 * sound.Hop
+
 // hops is n hops of 2.5 s, loud (a bird) or silent.
 func hops(n int, bird bool) []byte {
 	b := make([]byte, n*hopBytes)

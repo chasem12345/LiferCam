@@ -29,8 +29,9 @@ type Ear struct {
 	closing    bool
 	state, why string
 
-	// The worker's alone.
+	// The worker's alone, once the ear is in the hub's list.
 	listener *sound.Listener
+	gen      int  // of the model the listener is for
 	lost     bool // sound was passed over: end its runs before the next
 
 	sounds runSound // the newest sound, to keep what is heard (clips.go)
@@ -47,16 +48,8 @@ func (h *Hub) Open(ctx context.Context, cam Camera, hide func(string) string) *E
 		cam.Shared.forget()
 	}
 	e.sounds.open = map[string]*openRun{}
-	e.listener = sound.NewListener(scorer{h}, sound.ListenOptions{Allow: h.o.Allow, FloorFor: h.o.FloorFor, OnWindow: func(w sound.WindowResult) {
-		if h.keep != nil {
-			e.sounds.window(w)
-		}
-		h.mu.Lock()
-		defer h.mu.Unlock()
-		c := h.counters(cam.Name)
-		c.windows++
-		c.took += w.Took
-	}})
+	spec, gen := h.current()
+	e.listen(spec, gen)
 	h.mu.Lock()
 	closed := h.closed
 	if !closed {
@@ -70,6 +63,22 @@ func (h *Hub) Open(ctx context.Context, cam Camera, hide func(string) string) *E
 	}
 	go e.supervise(ctx)
 	return e
+}
+
+// listen gives the ear a Listener for a model.
+func (e *Ear) listen(spec Spec, gen int) {
+	h := e.h
+	e.gen, e.sounds.length = gen, spec.Shape.Window
+	e.listener = sound.NewListener(scorer{h, spec.Shape}, sound.ListenOptions{Allow: h.o.Allow, FloorFor: h.o.FloorFor, OnWindow: func(w sound.WindowResult) {
+		if h.keep != nil {
+			e.sounds.window(w)
+		}
+		h.mu.Lock()
+		defer h.mu.Unlock()
+		c := h.counters(e.cam.Name)
+		c.windows++
+		c.took += w.Took
+	}})
 }
 
 // Close stops listening to the camera. It returns once the runs still open have
@@ -255,16 +264,14 @@ var errMoved = errors.New("the sound comes with the pictures again")
 // errSilent says an opening was cut short without one sample having come.
 var errSilent = errors.New("the camera sent no sound at all")
 
-// hopBytes is the sound that makes one new window: 2.5 s of 16-bit samples.
-const hopBytes = 2 * sound.Hop
-
-// readFrom cuts the stream's PCM into hops and queues each with the time its
+// readFrom cuts the stream's PCM into hops (the new sound of one window of the
+// model in use) and queues each with the time its
 // last sample was read, until the stream ends. A pause longer than GapAfter is
 // a gap: what was read before it is not joined to what comes after.
 func (e *Ear) readFrom(r io.Reader, heard func()) {
 	o := &e.h.o
 	buf := make([]byte, 6400) // a tenth of a second
-	pcm := make([]byte, 0, hopBytes+len(buf))
+	pcm := make([]byte, 0, 2*sound.Hop+len(buf))
 	var last time.Time
 	gap := false
 	if o.Keep != nil {
@@ -293,14 +300,14 @@ func (e *Ear) readFrom(r io.Reader, heard func()) {
 			}
 			last = now
 			pcm = append(pcm, buf[:n]...)
-			for len(pcm) >= hopBytes {
+			for hopBytes := 2 * int(e.h.hop.Load()); len(pcm) >= hopBytes; {
 				// The samples left over were read after this hop's last one.
 				after := time.Duration((len(pcm)-hopBytes)/2) * time.Second / sound.SampleRate
 				var end int64
 				if o.Keep != nil {
 					end = e.sounds.ring.add(pcm[:hopBytes])
 				}
-				e.h.push(e, item{samples: sound.FromPCM16(make([]float32, 0, sound.Hop), pcm[:hopBytes]), at: now.Add(-after), gap: gap, end: end})
+				e.h.push(e, item{samples: sound.FromPCM16(make([]float32, 0, hopBytes/2), pcm[:hopBytes]), at: now.Add(-after), gap: gap, end: end})
 				gap = false
 				pcm = pcm[:copy(pcm, pcm[hopBytes:])]
 			}

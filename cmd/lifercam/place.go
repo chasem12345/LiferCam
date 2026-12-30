@@ -154,6 +154,12 @@ func (w *where) HeardFloor(id string) float64 {
 	return sound.HeardFloor(w.Place(), id)
 }
 
+// Unlikely says whether a species must be heard twice here this month before
+// it counts (sound.Unlikely).
+func (w *where) Unlikely(id string) bool {
+	return sound.Unlikely(w.Place(), id)
+}
+
 // Note says what the place is, "" for none.
 func (w *where) Note() string {
 	if w == nil {
