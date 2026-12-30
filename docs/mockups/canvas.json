@@ -1,0 +1,23 @@
+{
+  "v": 3,
+  "createdOnFiles": {"v": 1, "at": "2026-12-25T21:00:00Z"},
+  "title": "LiferCam local page mockups",
+  "launch": {"view": "canvas"},
+  "pages": [],
+  "boards": {
+    "Main.dc.html": {"x": 0, "y": 0, "w": 390, "h": 844, "title": "Today (phone)"},
+    "Visit.dc.html": {"x": 470, "y": 0, "w": 390, "h": 844, "title": "A visit (phone)"},
+    "Check.dc.html": {"x": 940, "y": 0, "w": 390, "h": 844, "title": "Check (phone)"},
+    "AddCamera.dc.html": {"x": 1410, "y": 0, "w": 390, "h": 844, "title": "Add a camera (phone)"},
+    "TodayWide.dc.html": {"x": 0, "y": 1300, "w": 1280, "h": 1480, "title": "Today (computer)", "expand": "fill"},
+    "FeederList.dc.html": {"x": 1360, "y": 1300, "w": 1280, "h": 760, "title": "Feeder list (computer)", "expand": "fill"},
+    "Settings.dc.html": {"x": 2720, "y": 1300, "w": 1280, "h": 980, "title": "Settings (computer)", "expand": "fill"}
+  },
+  "order": ["Main.dc.html", "Visit.dc.html", "Check.dc.html", "AddCamera.dc.html", "TodayWide.dc.html", "FeederList.dc.html", "Settings.dc.html"],
+  "notes": {
+    "t-phone": {"x": 0, "y": -300, "text": "On the phone", "kind": "title1", "maxW": 1800},
+    "t-wide": {"x": 0, "y": 1000, "text": "On a computer", "kind": "title1", "maxW": 4000},
+    "n-data": {"x": 1900, "y": 0, "w": 360, "text": "The pictures and counts are real: the feeder camera on the morning of 24 Dec, as LiferCam named it. Nothing on these screens is built yet. Comment on anything you want changed.", "fill": "green"}
+  },
+  "designSystems": []
+}

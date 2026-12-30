@@ -1,0 +1,17 @@
+LiferCam's middles of countries and states (internal/middle/middles.tsv)
+
+Made with Natural Earth (https://www.naturalearthdata.com/), release 5.1.2 of
+https://github.com/nvkelso/natural-earth-vector.
+
+Natural Earth is in the public domain. Its terms of use, read on 26 December
+2026 at https://www.naturalearthdata.com/about/terms-of-use/, say:
+
+  "All versions of Natural Earth raster + vector map data found on this website
+  are in the public domain."
+
+  "No permission is needed to use Natural Earth. Crediting the authors is
+  unnecessary."
+
+MODIFIED. Only one point for each area is kept: the centre of the area of its
+largest piece, to two decimals. The authors do not endorse LiferCam and give no
+warranty.

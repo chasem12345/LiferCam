@@ -1,0 +1,223 @@
+# Bird names from sound
+
+`internal/sound` names birds from sound with Perch 2.0 (Google, Apache 2.0, in
+the converted and split form LiferList made; the notice to ship beside the
+files is `internal/notices/texts/perch-NOTICE.txt`). The live program listens with it
+(`internal/listen`), and `cmd/lcsound` runs it on files.
+
+## Listening in the live program
+
+While `lifercam` watches its cameras it also listens to them. A replay does not
+listen.
+
+- **Files:** the three below, in `<models>/sound/`. Without them the program
+  works as before and the Settings page says it is not listening because they
+  are missing. Files added later are noticed within a minute.
+- **Switch:** **Listen for birds** on the Settings page (`sound` in
+  `lifercam.json`, on unless set to false). It applies at once. Off stops the
+  listening and unloads the model.
+- **Sound:** the ffmpeg that watches the (small) stream decodes its first sound
+  track too and hands it to the listener, so the camera is asked for that
+  stream once, not twice. A listener that is behind never holds up the
+  pictures: at most 10 seconds of sound wait, then the oldest is let go. A
+  camera with no sound track is said to send none. It is asked again after 30
+  minutes, or at once when its settings or the switch change, or when the
+  watching ffmpeg is started again and finds a track.
+- **Switching it on** while a camera is watched starts that camera's watching
+  ffmpeg again, once, to add the sound. There are no pictures for a few
+  seconds. Switching it off restarts nothing: the sound is still decoded and
+  thrown away until ffmpeg is next started, and then it is left out.
+- **When the sound stops the pictures:** if two starts in a row with sound give
+  no picture and a start without it does, the watching goes on without sound
+  and the listener opens a connection of its own. The log says so. The next
+  time the watching ffmpeg is started it tries the sound once more, and if the
+  sound comes the listener lets its own connection go.
+- **Sound that stops by itself** while the pictures go on: the camera's state
+  says the sound stopped. It comes back when the camera sends it again on the
+  same connection, or when the watching ffmpeg is next started.
+- **One model** for all cameras, on one thread. It is loaded when there is
+  first sound to score, and unloaded when listening is off or no camera is
+  left.
+- **Falling behind:** at most 4 windows of a camera wait. Past that the oldest
+  is dropped, the runs open on that camera end, and the drop is counted. The
+  window that would have joined the dropped sound to the next is lost with it.
+- **Gaps:** a stream that stops, or a pause of more than 4 seconds, ends the
+  runs, so no run spans it. Each window is timed by the clock when its sound
+  was read, which is later than when the bird sang by the camera's delay.
+- **Place:** a species with no record in the state is dropped, with no asking.
+  With a country and no state, the country's list decides. With no place
+  nothing is dropped. The `species` setting's list does not apply to sound.
+- **Rare this month:** a bird that is rare in the state in this month has to
+  be heard more clearly (below). Settings counts the sounds left out by these
+  two rules.
+- **Stored:** table `heard`: run, camera, species, start, end, best p, number
+  of windows. A run is written when it ends (so a bird singing now is not on
+  the page yet), and at shutdown. Nothing clears these rows. Each run also
+  keeps a short recording (below).
+- **Pages:** Today lists what was heard that day, one line a species, with
+  **Listen**; `/heard?day=` opens each species to its runs, with the picture of
+  the sound, a player, **Raw sound** and **Save**. That page does not reload
+  itself, so a sound is not cut off. A visit page says what its camera heard
+  from 30 seconds before the visit to 30 seconds after, and links to the day's
+  sounds; a species page says how often and when, and plays the 5 newest; the
+  Feeder list names the species heard with no counted visit. Heard birds make
+  nothing to check and join no list of birds seen. A species ruled out at the
+  feeder is not listed. Settings and `status.json` say per camera whether it is
+  listening, with windows scored and dropped.
+- **A wrong one:** **Not this bird** takes one run out of every list and number.
+  The row and recording stay, marked (`heard.not_bird_ms`); Undo on the line
+  at the top, or **Put back** at the foot of the day's page, restores it.
+  **Never name this here** is the Check page's "never" answer for the species,
+  so it applies to sound and pictures alike, and is undone the same way or on
+  the Feeder list. No recording is made for a species while it is ruled out.
+- **Not done, on purpose for now:** what is heard does not help name pictures
+  (it changed as many names for the worse as for the better when tried).
+
+## The sound of a heard bird
+
+- **What is kept:** from 1 s before the run to 1 s after, at most 20 s; of a
+  longer run, the 20 s around its best-scoring window. Less where the stream
+  starts, stops or has a gap. Recordings are made whether or not video clips
+  are on.
+- **How:** each ear holds its newest 40 s of sound (about 2.5 MB). Sound is
+  found in it by counting samples, not by the clock. A long run's best part is
+  set aside before it is written over. When a run has been saved its sound is
+  cut and queued (at most 8 waiting) for one goroutine that writes the files;
+  if that is behind, the sound is skipped, never the scoring.
+- **File:** AAC in `.m4a`, 16 kHz mono, 48 kb/s, made by ffmpeg with its own
+  `aac` encoder (the image's ffmpeg and Debian trixie's, on the bench, both
+  have `aac`; neither has libfdk). On a test recording it was within 0.3 to 0.45 dB of
+  its source between 1 and 8 kHz, against about 0.9 dB at 32 kb/s. About 6 KB
+  a second.
+- **Picture:** a `.png` beside it, 640 x 160, 0 to 8 kHz from the bottom, made
+  in Go when the recording is (the samples are in hand then). Its dark-to-light
+  scale is each clip's own.
+- **Cleaned up, and raw:** only the raw sound is stored. The cleaned version is
+  made when it is played: ffmpeg's `highpass` at 1 kHz (2 poles, so 12 dB an
+  octave; a low voice such as a dove's is quieter, not gone), then one gain for
+  the whole clip, at most 40 dB, so nothing pumps (`dynaudnorm` and `loudnorm`
+  moved their gain by 9 to 28 dB on test recordings). It is sent as a 16 kHz
+  WAV, about 32 KB a second; the last 8 are held in memory.
+- **Clearing:** recordings go with the video clips: older than
+  `keepClipDays`, and oldest first of both kinds while they are over
+  `clipMaxGB`. The first and the newest recording of each heard species are
+  kept back, as the video clips of each species' first and newest visit are; a
+  recording marked "Not this bird" holds no such place. They still count
+  towards the room. The row stays.
+
+## The files
+
+In a folder such as `~/lifercam/models/sound`:
+
+| File | In | Out |
+|---|---|---|
+| `perch_v2_backbone_f32.onnx` | `inputs` float32 [1,160000] | `spatial_embedding` [1,16,4,1536] (`embedding` is not used) |
+| `head_birds_f16.onnx` | `spatial_embedding` | `label` float32 [1,10298] logits |
+| `perch-avilist.json` | | which AviList species each output means |
+
+Loading checks the tensor names, the map's hash and that the head is as wide as
+the map.
+
+## A bird that is rare here this month
+
+LiferCam's own rule, not LiferList's. LiferList scores a recording somebody
+uploaded and will look at. A box listens all day with nobody watching, and the
+model now and then gives a passing score to a bird that does not belong: in the
+first night and morning at an Oklahoma feeder in December it stored a Bobolink
+five times (best p 0.75), a Red Crossbill, a Snow Bunting, a Barn Swallow, a
+Common Nighthawk and a Mississippi Kite.
+
+The rule (`sound.RareFloor`, wired in `cmd/lifercam/place.go`):
+
+- `share` = (the species' records in the state in this month + 1) / all records
+  in the state in this month, from the place's tables.
+- From a share of 0.001 (one record in a thousand) the floor is the usual 0.5.
+- Below that the floor is `0.001 / (0.001 + share)`: the p at which the model's
+  odds make up for how much rarer the bird is. Ten times rarer needs 0.91, a
+  hundred times rarer 0.99.
+- The one added record keeps a small table from ruling a bird out: with no
+  record among 3,000 the floor is 0.75, among a million it is 0.999.
+- It applies to each window. With no table for the state and month (no state,
+  or an area outside the pack) every species has the usual floor.
+
+Measured on the live run's first 120 stored runs (25 and 26 Dec 2026, Oklahoma,
+December table of 1,093,314 records): 14 runs of 8 species dropped, all of them
+birds with under 600 December records in the state; 106 runs of 18 species
+kept, every one a bird with over 800. Every species the camera also saw kept
+its usual floor: the rarest of them has a share of 0.0012.
+
+The camera's sound of the whole morning of 26 Dec (6:45 to 10:15 am, 4,905
+windows) scored afterwards with `lcsound`: 547 windows had a species at 0.5 or
+more, 32 species. The rule drops 23 windows of 8 species (Red Crossbill 6
+windows up to 0.83, Bobolink 5, Redpoll 5, Black-capped Chickadee 3, and one
+each of Marsh Wren, Pectoral Sandpiper, Snow Bunting and Common Raven) and
+keeps 524. What it cannot catch is a bird that is common in the state and
+unlikely in a garden: a Least Sandpiper and a Greater Yellowlegs each passed
+once at 0.6 to 0.7. Those are for **Not this bird** and **Never name this
+here**.
+
+Nobody had listened to these recordings when the rule was set, so it rests on
+what is likely in the place, not on a check by ear.
+
+## The contract
+
+LiferList's rules, so both give the same answer for the same sound.
+
+- Sound is 32 kHz mono, int16 / 32768. Files and streams are decoded by ffmpeg
+  with `aresample=32000,aformat=sample_fmts=s16:channel_layouts=mono`.
+- A window is 5 s; a new one starts every 2.5 s.
+- Each window is scaled **after cutting** so its peak is 0.25 (float32
+  arithmetic). A window of zeros is left alone. The graph does not normalise.
+- `p = sigmoid(0.97 * logit - 10)`. A species takes the best of its labels; a
+  label with `also` gives its score to both species.
+- A species is heard in a window at `p >= 0.5` (the floor).
+- Consecutive windows with a species are one run; one window without it ends
+  the run. A run goes from its first window's start to its last window's end,
+  and its `p` is the best of them.
+- A **file**: every full window, plus one taken from the end when more than 1 s
+  is left over; a file under 5 s is one window padded with zeros, and its run
+  ends with the file.
+- A **stream**: every 2.5 s of new sound gives the newest 5 s; there is no tail
+  window. A run is reported when the first window without it has been scored,
+  or at `Break` (the stream stopped or has a gap).
+- LiferList keeps at most 60 runs per recording (`sound.Cap`); LiferCam applies
+  no cap by itself.
+
+Two extras, both off unless asked for:
+
+- **Species filter:** a hard keep or drop, applied before the floor.
+- **Quiet gate** (`-quiet`), for measuring only: skips a window whose peak
+  before scaling is below a number. Scaling brings near-silence to full level
+  and the model has no "nothing" class, so this is worth measuring on real
+  feeder sound. A skipped window ends runs like any window without a hit.
+
+## lcsound
+
+```sh
+. ~/lifercam/env.sh
+go build -o ~/lifercam/bin/ ./cmd/lcsound
+lcsound -models ~/lifercam/models/sound -names ~/lifercam/config/bird_names_v2026.json \
+        [-threads N] [-floor 0.5] [-top 5] [-allow ids.txt] [-quiet 0.01] [-csv out.csv] file...
+```
+
+Any sound or video file ffmpeg can read; it is streamed, so length does not
+change the memory used. It prints each run (time into the file, id, names, p),
+a summary per file (windows, runs, window peaks, species heard with their best
+p and number of windows, and the `-top` best species whether heard or not),
+then the time per window, the wall time and this process's peak memory.
+`-allow` is a text file of species ids, one a line. `-csv` has one row per
+window and species with `p >= 0.1`.
+
+## Tests
+
+`go test ./internal/sound ./internal/listen ./cmd/lcsound` needs no model.
+`./internal/soundclip` tests the picture without anything, and the recording and
+cleaning when ffmpeg is installed.
+`LIFERCAM_SOUND_MODELS=<folder>` adds the tests on the real files. With
+`LIFERCAM_MEDIAMTX=<binary>` and `LIFERCAM_SOUND_FILE=<recording with a bird>`
+as well, `internal/listen` listens to a test stream through a stop and a start.
+`tools/soundref/soundref.py` does the same work with Python's ONNX Runtime and
+numpy; its first lines say how to run it and compare.
+
+The measurements behind this page are kept by the maintainers and are not
+part of the public repository.

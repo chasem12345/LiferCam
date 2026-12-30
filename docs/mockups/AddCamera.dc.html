@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Add a camera, on a phone</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+a{color:#2f6b4f}a:hover{color:#1f4a36}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; overflow: hidden; background: #f4f6f3; color: #1b1f1c; font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; display: flex; flex-direction: column">
+  <header style="display: flex; flex-direction: column; gap: 2px; padding: 10px 16px 8px">
+    <a href="Settings.dc.html" style="align-self: flex-start; display: flex; align-items: center; gap: 4px; min-height: 44px; padding: 0 12px 0 0; text-decoration: none; font-size: 15px; font-weight: 600"><span aria-hidden="true" style="font-size: 20px">‹</span><span>Settings</span></a>
+    <h1 style="margin: 0; font-size: 22px; line-height: 1.2">Add a camera</h1>
+    <div style="font-size: 13px; color: #5b635d">Any camera that gives an RTSP stream works.</div>
+  </header>
+
+  <form style="display: flex; flex-direction: column; gap: 10px; padding: 4px 16px 0; margin: 0">
+    <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px">
+      <div style="display: flex; flex-direction: column; gap: 4px">
+        <label for="cam-name" style="font-size: 13px; color: #5b635d">Name</label>
+        <input id="cam-name" type="text" value="Feeder" style="min-height: 44px; box-sizing: border-box; width: 100%; padding: 0 12px; border-radius: 10px; border: 1px solid #dde2dc; background: #ffffff; color: #1b1f1c; font: inherit; font-size: 15px">
+      </div>
+      <div style="display: flex; flex-direction: column; gap: 4px">
+        <label for="cam-brand" style="font-size: 13px; color: #5b635d">Brand</label>
+        <select id="cam-brand" style="min-height: 44px; box-sizing: border-box; width: 100%; padding: 0 10px; border-radius: 10px; border: 1px solid #dde2dc; background: #ffffff; color: #1b1f1c; font: inherit; font-size: 15px"><option>Reolink</option><option>Amcrest or Dahua</option><option>Hikvision</option><option>Tapo</option><option>Other: I'll paste the addresses</option></select>
+      </div>
+    </div>
+    <div style="display: flex; flex-direction: column; gap: 4px">
+      <label for="cam-ip" style="font-size: 13px; color: #5b635d">Camera's address on your network</label>
+      <input id="cam-ip" type="text" value="192.168.1.40" style="min-height: 44px; box-sizing: border-box; width: 100%; padding: 0 12px; border-radius: 10px; border: 1px solid #dde2dc; background: #ffffff; color: #1b1f1c; font: inherit; font-size: 15px">
+    </div>
+    <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px">
+      <div style="display: flex; flex-direction: column; gap: 4px">
+        <label for="cam-user" style="font-size: 13px; color: #5b635d">User name</label>
+        <input id="cam-user" type="text" value="admin" style="min-height: 44px; box-sizing: border-box; width: 100%; padding: 0 12px; border-radius: 10px; border: 1px solid #dde2dc; background: #ffffff; color: #1b1f1c; font: inherit; font-size: 15px">
+      </div>
+      <div style="display: flex; flex-direction: column; gap: 4px">
+        <label for="cam-pass" style="font-size: 13px; color: #5b635d">Password</label>
+        <input id="cam-pass" type="password" value="samplepass" style="min-height: 44px; box-sizing: border-box; width: 100%; padding: 0 12px; border-radius: 10px; border: 1px solid #dde2dc; background: #ffffff; color: #1b1f1c; font: inherit; font-size: 15px">
+      </div>
+    </div>
+    <div style="font-size: 12px; color: #5b635d">The password is kept on this box only and is never shown again.</div>
+    <button type="button" style="min-height: 44px; border-radius: 12px; border: 1px solid #2f6b4f; background: #ffffff; color: #2f6b4f; font: inherit; font-size: 15px; font-weight: 700">Test the camera</button>
+  </form>
+
+  <div style="display: flex; flex-direction: column; gap: 10px; margin: 14px 16px 0; padding: 12px; border-radius: 14px; background: #ffffff; border: 1px solid #dde2dc">
+    <div style="display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 700; color: #2f6b4f">
+      <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"></circle><path d="M8 12.5l2.8 2.8L16 9.5"></path></svg>
+      <span>The camera answered</span>
+    </div>
+    <div style="display: flex; gap: 12px; align-items: center">
+      <img src="/_blob/8176385de40131e4fc5f56c5482ee682" alt="A picture from the camera's small stream" style="flex: none; width: 112px; height: 63px; border-radius: 8px; object-fit: cover">
+      <div style="min-width: 0; display: flex; flex-direction: column; gap: 2px">
+        <div style="font-size: 14px; font-weight: 600">Small stream · 640 × 360</div>
+        <div style="font-size: 13px; color: #5b635d">LiferCam watches this one. It costs little.</div>
+      </div>
+    </div>
+    <div style="display: flex; gap: 12px; align-items: center">
+      <img src="/_blob/8176385de40131e4fc5f56c5482ee682" alt="A picture from the camera's large stream" style="flex: none; width: 112px; height: 63px; border-radius: 8px; object-fit: cover">
+      <div style="min-width: 0; display: flex; flex-direction: column; gap: 2px">
+        <div style="font-size: 14px; font-weight: 600">Large stream · 3840 × 2160</div>
+        <div style="font-size: 13px; color: #5b635d">The pictures you keep come from this one.</div>
+      </div>
+    </div>
+    <div style="font-size: 13px; color: #5b635d">Sound: yes, the camera has a microphone.</div>
+  </div>
+
+  <div style="padding: 14px 16px 0">
+    <button type="button" style="width: 100%; min-height: 48px; border-radius: 12px; border: 1px solid #2f6b4f; background: #2f6b4f; color: #ffffff; font: inherit; font-size: 16px; font-weight: 700">Add this camera</button>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

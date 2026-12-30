@@ -1,0 +1,28 @@
+ffmpeg, in the Docker image
+
+This software uses code of FFmpeg (https://ffmpeg.org/) licensed under the
+LGPLv2.1 (https://www.gnu.org/licenses/old-licenses/lgpl-2.1.html). The licence
+text is ffmpeg-LGPL-2.1.txt. FFmpeg is not LiferCam's: its owners are the
+FFmpeg developers, named in its source files.
+
+This software is based in part on the work of the Independent JPEG Group.
+
+LiferCam runs ffmpeg and ffprobe as separate programs; it does not link to
+them. The image holds them as FFmpeg released them, built without
+--enable-gpl and without --enable-nonfree, as shared libraries under
+/opt/ffmpeg, so that they can be replaced. You may put your own build there.
+
+In the image, under /usr/share/doc/lifercam/ffmpeg/:
+  ffmpeg-<version>.tar.xz  the complete source they were built from
+  BUILD.txt                where the source came from, its checksum and the
+                           exact configure line
+  COPYING.LGPLv2.1         the licence
+  LICENSE.md               FFmpeg's own account of its licences
+
+ffmpeg also uses OpenSSL (Apache-2.0) and zlib (zlib licence), from Debian's
+packages; see /usr/share/doc/libssl3t64 and /usr/share/doc/zlib1g.
+
+An image built with the argument FFMPEG=debian is different: it holds Debian's
+own ffmpeg, which is licensed under GPL version 2 or later
+(/usr/share/doc/ffmpeg/copyright). That image is for a box of your own, not to
+be given to others.

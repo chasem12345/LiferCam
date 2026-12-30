@@ -1,0 +1,500 @@
+// Package listen listens to the cameras while the live program runs.
+//
+// Each camera has an Ear. The live program's ears take the sound from the
+// ffmpeg that watches the pictures (shared.go); an ear can also run an ffmpeg
+// of its own that reads only the sound. All ears hand their sound
+// to one worker, which holds the one sound model and scores the windows of
+// every camera in turn (internal/sound has the rules). The runs of windows that
+// finish are handed to Save.
+//
+// Listening must never hold up the picture side: reading, scoring and saving
+// are in goroutines of their own, no lock is held while a window is scored, and
+// a camera has only a few seconds of sound waiting. When the box cannot keep
+// up, the oldest of it is dropped, the run it was part of is ended, and the
+// drop is counted.
+package listen
+
+import (
+	"context"
+	"io/fs"
+	"log/slog"
+	"os"
+	"path/filepath"
+	"slices"
+	"sync"
+	"time"
+
+	"lifercam/internal/sound"
+)
+
+// Model is the loaded sound model: what sound.Model is.
+type Model interface {
+	sound.Scorer
+	Close()
+}
+
+// Camera is what an Ear needs to know of a camera.
+type Camera struct {
+	Name, URL, Transport string
+	// Shared, when set, is where the watcher's ffmpeg puts the camera's sound:
+	// the ear listens there and opens no connection of its own (shared.go).
+	Shared *Shared
+}
+
+// The states of an ear, as Health says them.
+const (
+	Listening    = "listening"
+	NoSound      = "no sound"
+	NotListening = "not listening"
+)
+
+// The reasons an ear is not listening.
+const (
+	WhyOff     = "listening is switched off in Settings"
+	WhyMissing = "the sound files are not in the models folder"
+	WhyBroken  = "the sound files could not be loaded"
+	WhyNoSound = "this camera sends no sound"
+	WhyWaiting = "waiting for the camera's sound"
+	WhyStopped = "the camera's sound stopped; trying again"
+)
+
+// Health is how listening to one camera is going. It holds no address.
+type Health struct {
+	State string `json:"state"`
+	Why   string `json:"why,omitempty"`
+	// Windows is how many windows of sound were scored, and Dropped how many
+	// were thrown away because the box was behind.
+	Windows int64 `json:"windows"`
+	Dropped int64 `json:"dropped"`
+	// WindowMS is the mean time one window took, in milliseconds.
+	WindowMS float64 `json:"windowMs"`
+}
+
+// Status is how listening as a whole is going.
+type Status struct {
+	On      bool `json:"on"`
+	Missing bool `json:"missing"` // the model files are not there
+	Broken  bool `json:"broken"`  // they are there and would not load
+	Loaded  bool `json:"loaded"`  // the model is in memory
+	// LeftOut counts the times a species was heard in a window and dropped
+	// because it is never recorded here, or is rare here this month and was
+	// not heard clearly enough.
+	LeftOut int64 `json:"leftOut"`
+}
+
+// Options are what New needs. Zero times mean the defaults.
+type Options struct {
+	// Dir holds the sound model's files.
+	Dir string
+	// Load loads the model from Dir. Required.
+	Load func(dir string) (Model, error)
+	// Open opens a camera's sound. FFmpeg is used when nil.
+	Open func(ctx context.Context, cam Camera) (Stream, error)
+	// FFmpeg is the program to run ("ffmpeg").
+	FFmpeg string
+	// Allow, when set, says whether a species can be heard here at all.
+	Allow func(id string) bool
+	// FloorFor, when set, is how sure the model must be of one species here
+	// and now, where that is more than the usual floor (sound.RareFloor).
+	FloorFor func(id string) float64
+	// Save keeps the runs a camera has finished.
+	Save func(camera string, runs []sound.Run) error
+	// Keep, when set, is given the sound of each saved run (32 kHz mono), on a
+	// goroutine of its own (clips.go).
+	Keep func(ctx context.Context, camera string, run sound.Run, pcm []int16) error
+	// On says whether to listen; SetOn changes it.
+	On  bool
+	Log *slog.Logger
+
+	// BackoffMin and BackoffMax bound the wait before a camera's sound is
+	// opened again (5 s and 60 s).
+	BackoffMin, BackoffMax time.Duration
+	// NoSoundWait is how long a camera that sends no sound is left alone
+	// (30 min). A change of its settings makes a new ear, which asks at once.
+	NoSoundWait time.Duration
+	// GapAfter is a pause in the sound that no run may span (4 s), and Stall
+	// one after which ffmpeg is started again (20 s).
+	GapAfter, Stall time.Duration
+	// Recheck is how often missing model files are looked for again (30 s),
+	// Reload how long after a failed load the next is tried (10 min), and Idle
+	// how long the model stays in memory with no camera (30 s).
+	Recheck, Reload, Idle time.Duration
+	// Waiting is how many windows of one camera may wait for the worker (4).
+	Waiting int
+}
+
+// item is one thing for the worker to do for an ear.
+type item struct {
+	samples []float32 // one hop of new sound, nil for none
+	at      time.Time // when the last of samples was read
+	gap     bool      // the sound before this has ended: close its runs first
+	end     int64     // the ear's count of samples after these
+	bye     chan struct{}
+}
+
+type counters struct {
+	windows, dropped int64
+	took             time.Duration
+}
+
+// Hub holds the ears, the one model and the one worker that scores.
+type Hub struct {
+	o    Options
+	wake chan struct{}
+	stop chan struct{}
+	done chan struct{} // closed when the worker has ended
+	once sync.Once
+
+	mu      sync.Mutex
+	on      bool
+	closed  bool
+	broken  bool
+	retryAt time.Time
+	loaded  bool
+	leftOut int64
+	ears    []*Ear
+	next    int // whose turn it is
+	count   map[string]*counters
+	shared  map[string]*Shared
+	changed chan struct{} // closed and replaced when on or broken changes
+
+	model Model // the worker's alone
+
+	keep chan kept     // nil when no sound is kept
+	kept chan struct{} // closed when what was queued has been written
+}
+
+// New makes a Hub and starts its worker. It loads nothing until there is sound
+// to score.
+func New(o Options) *Hub {
+	if o.Log == nil {
+		o.Log = slog.Default()
+	}
+	if o.FFmpeg == "" {
+		o.FFmpeg = "ffmpeg"
+	}
+	def := func(d *time.Duration, v time.Duration) {
+		if *d <= 0 {
+			*d = v
+		}
+	}
+	def(&o.BackoffMin, 5*time.Second)
+	def(&o.BackoffMax, max(time.Minute, o.BackoffMin))
+	def(&o.NoSoundWait, 30*time.Minute)
+	def(&o.GapAfter, 4*time.Second)
+	def(&o.Stall, 20*time.Second)
+	def(&o.Recheck, 30*time.Second)
+	def(&o.Reload, 10*time.Minute)
+	def(&o.Idle, 30*time.Second)
+	if o.Waiting <= 0 {
+		o.Waiting = 4
+	}
+	if o.Open == nil {
+		o.Open = ffmpegOpener(o.FFmpeg)
+	}
+	h := &Hub{o: o, on: o.On, wake: make(chan struct{}, 1), stop: make(chan struct{}), done: make(chan struct{}),
+		count: map[string]*counters{}, shared: map[string]*Shared{}, changed: make(chan struct{})}
+	if o.Keep != nil {
+		h.keep, h.kept = make(chan kept, keepQueue), make(chan struct{})
+		go h.keeper()
+	}
+	go h.work()
+	return h
+}
+
+// SetOn switches listening on or off. Off ends every ear's ffmpeg, keeps what
+// was heard up to then and unloads the model; it does not wait for that.
+func (h *Hub) SetOn(on bool) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.on == on {
+		return
+	}
+	h.on = on
+	// Switching it again is also how a failed load is tried again at once.
+	h.broken, h.retryAt = false, time.Time{}
+	h.signal()
+}
+
+// signal tells the ears and the worker that something changed. The caller
+// holds mu.
+func (h *Hub) signal() {
+	close(h.changed)
+	h.changed = make(chan struct{})
+	h.poke()
+}
+
+func (h *Hub) poke() {
+	select {
+	case h.wake <- struct{}{}:
+	default:
+	}
+}
+
+// missing says whether a model file is not there.
+func (h *Hub) missing() bool {
+	for _, f := range []string{sound.BackboneFile, sound.HeadFile, sound.LabelFile} {
+		if st, err := os.Stat(filepath.Join(h.o.Dir, f)); err != nil || st.Mode()&fs.ModeType != 0 {
+			return true
+		}
+	}
+	return false
+}
+
+// blocked says why no camera can be listened to now, "" when nothing stands in
+// the way, and returns the channel that closes when that may have changed.
+func (h *Hub) blocked() (why string, changed <-chan struct{}) {
+	missing := h.missing()
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.broken && !time.Now().Before(h.retryAt) {
+		h.broken = false
+	}
+	switch {
+	case !h.on:
+		why = WhyOff
+	case missing:
+		why = WhyMissing
+	case h.broken:
+		why = WhyBroken
+	}
+	return why, h.changed
+}
+
+// Status says how listening is going.
+func (h *Hub) Status() Status {
+	missing := h.missing()
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return Status{On: h.on, Missing: missing, Broken: h.broken, Loaded: h.loaded, LeftOut: h.leftOut}
+}
+
+// Close keeps what was heard, ends every ear and unloads the model. It is safe
+// to call more than once.
+func (h *Hub) Close() {
+	h.once.Do(func() {
+		h.mu.Lock()
+		h.closed = true
+		ears := slices.Clone(h.ears)
+		h.mu.Unlock()
+		for _, e := range ears {
+			e.Close()
+		}
+		close(h.stop)
+	})
+	<-h.done
+	if h.kept != nil {
+		<-h.kept // what was queued is written before the store closes
+	}
+}
+
+// push queues sound, or the end of it, for the worker. It never waits.
+func (h *Hub) push(e *Ear, it item) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if it.samples != nil {
+		waiting := 0
+		for _, q := range e.queue {
+			if q.samples != nil {
+				waiting++
+			}
+		}
+		if waiting >= h.o.Waiting {
+			// The oldest window goes. What follows it no longer joins up with
+			// what came before.
+			i := slices.IndexFunc(e.queue, func(q item) bool { return q.samples != nil })
+			e.queue = slices.Delete(e.queue, i, i+1)
+			if i < len(e.queue) {
+				e.queue[i].gap = true
+			} else {
+				it.gap = true
+			}
+			c := h.counters(e.cam.Name)
+			if c.dropped == 0 {
+				h.o.Log.Warn("the box cannot keep up with the sound; some of it is not listened to", "camera", e.cam.Name)
+			}
+			c.dropped++
+		}
+	} else if it.bye == nil && len(e.queue) > 0 {
+		if last := e.queue[len(e.queue)-1]; last.samples == nil && last.bye == nil {
+			return // the end is queued already
+		}
+	}
+	e.queue = append(e.queue, it)
+	h.poke()
+}
+
+// counters are a camera's figures, kept by name so that they carry on when the
+// camera is started again. The caller holds mu.
+func (h *Hub) counters(name string) *counters {
+	c := h.count[name]
+	if c == nil {
+		c = &counters{}
+		h.count[name] = c
+	}
+	return c
+}
+
+// take is the next thing to do, one camera after another.
+func (h *Hub) take() (*Ear, item, bool) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	for i := range h.ears {
+		e := h.ears[(h.next+i)%len(h.ears)]
+		if len(e.queue) > 0 {
+			it := e.queue[0]
+			e.queue = e.queue[1:]
+			h.next = (h.next + i + 1) % len(h.ears)
+			return e, it, true
+		}
+	}
+	return nil, item{}, false
+}
+
+func (h *Hub) work() {
+	defer close(h.done)
+	defer h.unload()
+	if h.keep != nil {
+		defer close(h.keep) // only the worker queues
+	}
+	tick := time.NewTicker(min(time.Second, h.o.Idle))
+	defer tick.Stop()
+	var empty time.Time // since when there has been no ear
+	for {
+		h.mu.Lock()
+		on, ears := h.on, len(h.ears)
+		h.mu.Unlock()
+		switch {
+		case ears > 0:
+			empty = time.Time{}
+		case empty.IsZero():
+			empty = time.Now()
+		}
+		if !on || (ears == 0 && time.Since(empty) >= h.o.Idle) {
+			h.unload()
+		}
+		if e, it, ok := h.take(); ok {
+			h.handle(e, it)
+			continue
+		}
+		select {
+		case <-h.wake:
+		case <-tick.C:
+		case <-h.stop:
+			return
+		}
+	}
+}
+
+// handle does one item. Only the worker calls it, so it alone uses an ear's
+// Listener.
+func (h *Hub) handle(e *Ear, it item) {
+	if it.bye != nil {
+		h.save(e, e.listener.Break())
+		e.sounds.restart()
+		h.mu.Lock()
+		h.ears = slices.DeleteFunc(h.ears, func(x *Ear) bool { return x == e })
+		h.next = 0
+		h.mu.Unlock()
+		close(it.bye)
+		return
+	}
+	if it.gap || e.lost {
+		h.save(e, e.listener.Break())
+		e.sounds.restart()
+		e.lost = false
+	}
+	if it.samples == nil {
+		return
+	}
+	h.mu.Lock()
+	skip := !h.on || e.closing
+	h.mu.Unlock()
+	if skip || !h.load() {
+		e.lost = true // what was not scored is a gap
+		return
+	}
+	e.sounds.feed(len(it.samples), it.end)
+	runs, err := e.listener.Feed(context.Background(), it.samples, it.at)
+	h.save(e, runs)
+	if err != nil {
+		h.o.Log.Warn("a window of sound could not be scored", "camera", e.cam.Name, "error", err)
+		e.lost = true
+	}
+}
+
+func (h *Hub) save(e *Ear, runs []sound.Run) {
+	if len(runs) == 0 || h.o.Save == nil {
+		return
+	}
+	err := h.o.Save(e.cam.Name, runs)
+	if err != nil {
+		h.o.Log.Error("what was heard could not be saved", "camera", e.cam.Name, "error", err)
+	}
+	h.keepRuns(e, runs, err == nil)
+}
+
+// load brings the model into memory when it is not there.
+func (h *Hub) load() bool {
+	if h.model != nil {
+		return true
+	}
+	h.mu.Lock()
+	wait := h.broken && time.Now().Before(h.retryAt)
+	h.mu.Unlock()
+	if wait || h.missing() {
+		return false
+	}
+	start := time.Now()
+	m, err := h.o.Load(h.o.Dir)
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if err != nil {
+		h.o.Log.Error("the sound model could not be loaded; not listening", "error", err)
+		h.broken, h.retryAt = true, time.Now().Add(h.o.Reload)
+		h.signal()
+		return false
+	}
+	h.model, h.loaded, h.broken = m, true, false
+	h.o.Log.Info("the sound model is loaded", "took", time.Since(start).Round(time.Millisecond))
+	return true
+}
+
+func (h *Hub) unload() {
+	if h.model == nil {
+		return
+	}
+	h.model.Close()
+	h.model = nil
+	h.mu.Lock()
+	h.loaded = false
+	h.mu.Unlock()
+	h.o.Log.Info("the sound model is unloaded")
+}
+
+// scorer is an ear's way to the shared model. It runs on the worker.
+type scorer struct{ h *Hub }
+
+func (s scorer) Window(ctx context.Context, samples []float32) ([]sound.Score, error) {
+	scores, err := s.h.model.Window(ctx, samples)
+	allow, floorFor := s.h.o.Allow, s.h.o.FloorFor
+	if err != nil || (allow == nil && floorFor == nil) {
+		return scores, err
+	}
+	// The Listener does the dropping; this only counts what it will drop.
+	var out int64
+	for _, sc := range scores {
+		if sc.P < sound.DefaultFloor {
+			continue
+		}
+		if (allow != nil && !allow(sc.ID)) || (floorFor != nil && sc.P < floorFor(sc.ID)) {
+			out++
+		}
+	}
+	if out > 0 {
+		s.h.mu.Lock()
+		s.h.leftOut += out
+		s.h.mu.Unlock()
+	}
+	return scores, nil
+}

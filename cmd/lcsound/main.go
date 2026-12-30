@@ -1,0 +1,345 @@
+// Command lcsound names the birds heard in sound or video files with Perch
+// 2.0 (package internal/sound). It is a bench tool: the live program listens
+// by itself (internal/listen). docs/sound.md says what the numbers mean.
+//
+//	lcsound -models DIR [-threads N] [-floor 0.5] [-top 5] [-names FILE] [-allow FILE] [-quiet PEAK] [-csv OUT] file...
+//
+// Each file is decoded by ffmpeg to 32 kHz mono and read as a stream, so a
+// long recording is never held in memory whole.
+package main
+
+import (
+	"bufio"
+	"bytes"
+	"context"
+	"encoding/csv"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"os"
+	"os/exec"
+	"os/signal"
+	"slices"
+	"strconv"
+	"strings"
+	"syscall"
+	"time"
+
+	"lifercam/internal/birdid"
+	"lifercam/internal/sound"
+)
+
+// csvMin is the lowest p written to the -csv file.
+const csvMin = 0.1
+
+type options struct {
+	models, namesFile, allowFile, csvFile string
+	threads, top                          int
+	floor, quiet                          float64
+}
+
+func main() {
+	var o options
+	flag.StringVar(&o.models, "models", "", "folder with the sound model files")
+	flag.IntVar(&o.threads, "threads", 1, "threads one model run may use")
+	flag.Float64Var(&o.floor, "floor", sound.DefaultFloor, "p from which a species counts as heard")
+	flag.IntVar(&o.top, "top", 5, "also list each file's N best species, heard or not (0 lists none)")
+	flag.StringVar(&o.namesFile, "names", "", "names file (bird_names_v2026.json)")
+	flag.StringVar(&o.allowFile, "allow", "", "file of allowed species ids, one a line; all others are dropped")
+	flag.Float64Var(&o.quiet, "quiet", 0, "measurement option: skip windows whose peak (0 to 1) is below this; 0 scores all")
+	flag.StringVar(&o.csvFile, "csv", "", "write every window's species with p >= 0.1 to this file")
+	flag.Parse()
+	if o.models == "" || flag.NArg() == 0 || o.floor <= 0 || o.floor > 1 {
+		fmt.Fprintln(os.Stderr, "usage: lcsound -models DIR [-threads N] [-floor 0.5] [-top 5] [-names FILE] [-allow FILE] [-quiet PEAK] [-csv OUT] file...")
+		os.Exit(2)
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	if err := run(ctx, o, flag.Args(), os.Stdout); err != nil {
+		fmt.Fprintln(os.Stderr, "lcsound:", err)
+		os.Exit(1)
+	}
+}
+
+// tool is what the files of one run share.
+type tool struct {
+	o     options
+	model sound.Scorer
+	names *birdid.Names
+	allow func(string) bool
+	rows  *csv.Writer
+	out   io.Writer
+	took  []time.Duration // every scored window of every file
+}
+
+func run(ctx context.Context, o options, files []string, out io.Writer) (err error) {
+	begin := time.Now()
+	t := &tool{o: o, out: out}
+	if o.namesFile != "" {
+		if t.names, err = birdid.ReadNames(o.namesFile); err != nil {
+			return err
+		}
+	}
+	if o.allowFile != "" {
+		ids, err := readAllow(o.allowFile)
+		if err != nil {
+			return err
+		}
+		t.allow = func(id string) bool { return ids[id] }
+		fmt.Fprintf(out, "allowed species: %d\n", len(ids))
+	}
+	m, err := sound.Load(o.models, sound.Options{Threads: o.threads})
+	if err != nil {
+		return err
+	}
+	defer m.Close()
+	t.model = m
+	fmt.Fprintf(out, "models loaded: backbone %v, head %v; %d labels (%s); %d thread(s)\n",
+		m.LoadBackbone.Round(time.Millisecond), m.LoadHead.Round(time.Millisecond), m.Labels.Labels(), m.Labels.Edition, max(o.threads, 1))
+
+	if o.csvFile != "" {
+		f, err := os.Create(o.csvFile)
+		if err != nil {
+			return err
+		}
+		t.rows = csv.NewWriter(f)
+		t.rows.Write([]string{"file", "from_s", "peak", "species_id", "common", "scientific", "p"}) //nolint:errcheck // Flush reports it
+		defer func() {
+			t.rows.Flush()
+			err = errors.Join(err, t.rows.Error(), f.Close())
+		}()
+	}
+
+	failed := 0
+	for _, path := range files {
+		if err := t.file(ctx, path); err != nil {
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
+			fmt.Fprintf(out, "%s: %v\n", path, err)
+			failed++
+		}
+	}
+	if len(t.took) > 0 {
+		slices.Sort(t.took)
+		fmt.Fprintf(out, "\ntime per window: median %v, worst %v over %d windows\n",
+			t.took[len(t.took)/2].Round(time.Millisecond), t.took[len(t.took)-1].Round(time.Millisecond), len(t.took))
+	}
+	fmt.Fprintf(out, "wall time %v; peak memory of this process %s (ffmpeg not counted)\n",
+		time.Since(begin).Round(100*time.Millisecond), peakMemory())
+	if failed > 0 {
+		return fmt.Errorf("%d of %d files failed", failed, len(files))
+	}
+	return nil
+}
+
+// heard is one species in one file.
+type heard struct {
+	best    float64
+	windows int // windows at or above the floor
+}
+
+func (t *tool) file(ctx context.Context, path string) error {
+	fmt.Fprintf(t.out, "\n%s\n", path)
+	species := map[string]*heard{}
+	var peaks []float32
+	windows, skipped := 0, 0
+	l := sound.NewListener(t.model, sound.ListenOptions{
+		Floor: t.o.floor, Allow: t.allow, QuietPeak: t.o.quiet,
+		OnWindow: func(w sound.WindowResult) {
+			windows++
+			peaks = append(peaks, w.Peak)
+			if w.Skipped {
+				skipped++
+				return
+			}
+			t.took = append(t.took, w.Took)
+			for _, s := range w.Scores {
+				h := species[s.ID]
+				if h == nil {
+					h = &heard{}
+					species[s.ID] = h
+				}
+				h.best = max(h.best, s.P)
+				if s.P >= t.o.floor {
+					h.windows++
+				}
+				if t.rows != nil && s.P >= csvMin {
+					t.rows.Write([]string{path, seconds(w.From), strconv.FormatFloat(float64(w.Peak), 'f', 4, 32), //nolint:errcheck // Flush reports it
+						s.ID, t.names.Common(s.ID), t.names.Scientific(s.ID), strconv.FormatFloat(s.P, 'f', 4, 64)})
+				}
+			}
+		},
+	})
+
+	var runs []sound.Run
+	total := 0
+	err := decode(ctx, path, func(samples []float32) error {
+		total += len(samples)
+		closed, err := l.Feed(ctx, samples, time.Time{})
+		runs = append(runs, closed...)
+		return err
+	})
+	if err != nil {
+		return err
+	}
+	closed, err := l.Finish(ctx)
+	if err != nil {
+		return err
+	}
+	runs = append(runs, closed...)
+	sound.SortRuns(runs)
+
+	for _, r := range runs {
+		fmt.Fprintf(t.out, "  %8s - %-8s  %.3f  %s\n", clock(r.From), clock(r.To), r.P, t.label(r.ID))
+	}
+	fmt.Fprintf(t.out, "  summary: %s of sound, %d windows", clock(time.Duration(total)*time.Second/sound.SampleRate), windows)
+	if t.o.quiet > 0 {
+		fmt.Fprintf(t.out, " (%d below the quiet gate %g, not scored)", skipped, t.o.quiet)
+	}
+	fmt.Fprintf(t.out, ", %d runs\n", len(runs))
+	if len(peaks) > 0 {
+		slices.Sort(peaks)
+		fmt.Fprintf(t.out, "  window peaks before normalising: lowest %.4f, median %.4f, highest %.4f\n",
+			peaks[0], peaks[len(peaks)/2], peaks[len(peaks)-1])
+	}
+
+	all := make([]sound.Score, 0, len(species))
+	for id, h := range species {
+		all = append(all, sound.Score{ID: id, P: h.best})
+	}
+	all = sound.Top(all, len(all))
+	n := 0
+	for n < len(all) && all[n].P >= t.o.floor {
+		n++
+	}
+	fmt.Fprintf(t.out, "  species heard (p >= %g): %d\n", t.o.floor, n)
+	for _, s := range all[:n] {
+		fmt.Fprintf(t.out, "    best %.3f in %4d windows  %s\n", s.P, species[s.ID].windows, t.label(s.ID))
+	}
+	if t.o.top > 0 && len(all) > 0 {
+		fmt.Fprintf(t.out, "  %d best species by their best window, heard or not:\n", min(t.o.top, len(all)))
+		for _, s := range all[:min(t.o.top, len(all))] {
+			fmt.Fprintf(t.out, "    %.3f  %s\n", s.P, t.label(s.ID))
+		}
+	}
+	return nil
+}
+
+// label is a species' id and, when the names file has it, its names.
+func (t *tool) label(id string) string {
+	if c := t.names.Common(id); c != "" {
+		return fmt.Sprintf("%s  %s (%s)", id, c, t.names.Scientific(id))
+	}
+	return id
+}
+
+// ffmpegArgs decodes a local file's sound the way LiferList does: 32 kHz,
+// mono, 16-bit, to standard output. "file:" keeps a name from being read as
+// an address of another kind.
+func ffmpegArgs(path string) []string {
+	return []string{"-hide_banner", "-nostdin", "-loglevel", "error", "-i", "file:" + path,
+		"-vn", "-af", "aresample=32000,aformat=sample_fmts=s16:channel_layouts=mono",
+		"-c:a", "pcm_s16le", "-f", "s16le", "-"}
+}
+
+// decode runs ffmpeg on path and hands feed the samples a second at a time.
+func decode(ctx context.Context, path string, feed func([]float32) error) error {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "ffmpeg", ffmpegArgs(path)...)
+	var said bytes.Buffer
+	cmd.Stderr = &said
+	pipe, err := cmd.StdoutPipe()
+	if err != nil {
+		return err
+	}
+	if err := cmd.Start(); err != nil {
+		return fmt.Errorf("ffmpeg did not start: %w", err)
+	}
+	buf := make([]byte, 2*sound.SampleRate)
+	var samples []float32
+	got := false
+	var readErr error
+	for readErr == nil {
+		var n int
+		n, readErr = io.ReadFull(pipe, buf)
+		if n < 2 {
+			continue
+		}
+		got = true
+		samples = sound.FromPCM16(samples[:0], buf[:n])
+		if err := feed(samples); err != nil {
+			cancel()
+			cmd.Wait() //nolint:errcheck // stopped on purpose
+			return err
+		}
+	}
+	if err := cmd.Wait(); err != nil {
+		lines := strings.Split(strings.TrimSpace(said.String()), "\n")
+		return fmt.Errorf("ffmpeg: %w: %s", err, lines[len(lines)-1])
+	}
+	if readErr != io.EOF && readErr != io.ErrUnexpectedEOF {
+		return readErr
+	}
+	if !got {
+		return errors.New("no sound in the file")
+	}
+	return nil
+}
+
+// readAllow reads species ids, one a line; blank lines and lines starting
+// with # are skipped.
+func readAllow(path string) (map[string]bool, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	ids := map[string]bool{}
+	sc := bufio.NewScanner(f)
+	for line := 1; sc.Scan(); line++ {
+		id := strings.TrimSpace(sc.Text())
+		if id == "" || strings.HasPrefix(id, "#") {
+			continue
+		}
+		if !birdid.ValidBirdID(id) {
+			return nil, fmt.Errorf("%s: line %d is not a species id", path, line)
+		}
+		ids[id] = true
+	}
+	if err := sc.Err(); err != nil {
+		return nil, err
+	}
+	if len(ids) == 0 {
+		return nil, fmt.Errorf("%s holds no species ids", path)
+	}
+	return ids, nil
+}
+
+// clock is a time into a file as m:ss.s.
+func clock(d time.Duration) string {
+	tenths := d.Round(100*time.Millisecond) / (100 * time.Millisecond)
+	return fmt.Sprintf("%d:%02d.%d", tenths/600, tenths/10%60, tenths%10)
+}
+
+func seconds(d time.Duration) string { return strconv.FormatFloat(d.Seconds(), 'f', 3, 64) }
+
+// peakMemory is this process's highest resident memory so far.
+func peakMemory() string {
+	raw, err := os.ReadFile("/proc/self/status")
+	if err != nil {
+		return "unknown"
+	}
+	for line := range strings.Lines(string(raw)) {
+		if v, ok := strings.CutPrefix(line, "VmHWM:"); ok {
+			if f := strings.Fields(v); len(f) > 0 {
+				if kb, err := strconv.Atoi(f[0]); err == nil {
+					return fmt.Sprintf("%d MB", kb/1024)
+				}
+			}
+		}
+	}
+	return "unknown"
+}

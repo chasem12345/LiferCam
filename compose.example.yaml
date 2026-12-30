@@ -1,0 +1,47 @@
+# LiferCam with Docker Compose.
+#
+#   cp compose.example.yaml compose.yaml
+#   cp .env.example .env
+#   docker compose up -d --build
+#
+# compose.yaml and .env are yours: git ignores them, so a `git pull` never
+# overwrites what you changed. See docs/docker.md.
+
+services:
+  lifercam:
+    build:
+      context: .
+      args:
+        # lgpl: ffmpeg built here, may be given to others. debian: Debian's own
+        # package (GPL), for a box of your own. See docs/docker.md.
+        FFMPEG: "${LIFERCAM_FFMPEG:-lgpl}"
+    image: lifercam:local
+    container_name: lifercam
+    restart: unless-stopped
+    # The user the program runs as. The config and data folders must belong to it.
+    user: "${LIFERCAM_UID:-1000}:${LIFERCAM_GID:-1000}"
+    environment:
+      # A day on the page is a day in this time zone.
+      TZ: "${TZ:-America/Chicago}"
+    ports:
+      - "${LIFERCAM_PORT:-8090}:8090"
+    volumes:
+      # Settings, with the camera's password. Keep it private.
+      - "${LIFERCAM_CONFIG_DIR:-./config}:/config"
+      # The database, the pictures, and a few minutes of the large stream.
+      - "${LIFERCAM_DATA_DIR:-./data}:/data"
+      # The model files, copied here once. Never written to.
+      - "${LIFERCAM_MODELS_DIR:-./models}:/models:ro"
+    # Optional: keep the few minutes of the large stream in memory instead of
+    # on the disk (about 1 MB a second is written otherwise). Uncomment both
+    # lines; the size must hold about five minutes of the camera's large stream.
+    # tmpfs:
+    #   - /data/ring:size=1g,uid=${LIFERCAM_UID:-1000},gid=${LIFERCAM_GID:-1000}
+    stop_grace_period: 30s
+    # Docker keeps the program's log for ever unless told otherwise. This keeps
+    # the newest 30 MB.
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"

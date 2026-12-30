@@ -1,0 +1,22 @@
+LiferCam's diet, habitat and migration table (internal/about/traits.tsv)
+
+Made from AVONET, licensed under the Creative Commons Attribution 4.0
+International licence (CC BY 4.0):
+https://creativecommons.org/licenses/by/4.0/
+
+Data:
+  Tobias, Joseph (2021). AVONET: morphological, ecological and geographical
+  data for all birds. figshare. Dataset.
+  https://doi.org/10.6084/m9.figshare.16586228.v7
+  File used: "AVONET Supplementary dataset 1.xlsx".
+
+Paper:
+  Tobias, J. A. et al. (2022). AVONET: morphological, ecological and
+  geographical data for all birds. Ecology Letters 25, 581-597.
+  https://doi.org/10.1111/ele.13898
+
+MODIFIED. Only the trophic niche (trophic level where the niche is missing),
+habitat and migration columns are kept, as one letter each, matched to the
+species ids of LiferCam's names file, which follows another taxonomy than
+AVONET's. The program shows them as plain sentences. The authors do not endorse
+LiferCam. No warranty is given; see the licence.

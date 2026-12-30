@@ -1,0 +1,235 @@
+blueprint:
+  name: LiferCam bird alert
+  description: >-
+    A notification when a bird is at your LiferCam feeder or is heard near it.
+    You choose what to alert on. A species does not alert again within the quiet
+    time.
+  domain: automation
+  author: LiferCam
+  homeassistant:
+    min_version: 2026.7.0
+  input:
+    visit_entity:
+      name: Bird visit event
+      description: The Bird visit entity of your LiferCam device.
+      selector:
+        entity:
+          filter:
+            integration: mqtt
+            domain: event
+    heard_entity:
+      name: Bird heard event (optional)
+      description: >-
+        The Bird heard entity of the same device. Leave it empty for no alerts
+        about sound.
+      default: []
+      selector:
+        entity:
+          multiple: true
+          filter:
+            integration: mqtt
+            domain: event
+    notify_action:
+      name: Where to send it
+      description: >-
+        The name of a notify action. For a phone with the Home Assistant app it
+        is notify.mobile_app_ and then the phone's name. The default shows the
+        alert in Home Assistant's own notifications.
+      default: notify.persistent_notification
+      selector:
+        text:
+    title:
+      name: Title
+      description: The title of the notification.
+      default: LiferCam
+      selector:
+        text:
+    alert_on:
+      name: What to alert on
+      description: >-
+        The "heard" choices need the Bird heard event above. "Back after a
+        while" covers birds seen, and birds heard when that event is chosen.
+      default:
+        - new_species
+        - back
+        - first_heard
+      selector:
+        select:
+          multiple: true
+          mode: list
+          options:
+            - label: A new species, not yet on your feeder list
+              value: new_species
+            - label: A species back after a week or more away
+              value: back
+            - label: Every visit
+              value: every_visit
+            - label: A species heard for the first time
+              value: first_heard
+            - label: Every time a bird is heard
+              value: every_heard
+    cameras:
+      name: Cameras
+      description: >-
+        Camera names as they are in LiferCam. Leave empty for all cameras.
+      default: []
+      selector:
+        text:
+          multiple: true
+    skip:
+      name: Species to skip
+      description: >-
+        Common names, such as House Sparrow, or LiferCam species ids. One in
+        each box.
+      default: []
+      selector:
+        text:
+          multiple: true
+    quiet_minutes:
+      name: Quiet time per species
+      description: >-
+        After an alert about a species, no other alert about it for this long.
+        0 alerts every time.
+      default: 30
+      selector:
+        number:
+          min: 0
+          max: 720
+          mode: box
+          unit_of_measurement: minutes
+    picture:
+      name: Picture
+      description: >-
+        A picture to attach to a sighting. It works with the Home Assistant app
+        on a phone. Alerts about sound have no picture.
+      default: entity
+      selector:
+        select:
+          options:
+            - label: The Last bird picture, through Home Assistant
+              value: entity
+            - label: The picture on the LiferCam page (needs the page address set in LiferCam)
+              value: url
+            - label: No picture
+              value: none
+    picture_entity:
+      name: Last bird picture
+      description: >-
+        The Last bird picture entity. Needed for the first choice above.
+      default: []
+      selector:
+        entity:
+          multiple: true
+          filter:
+            integration: mqtt
+            domain: image
+    test_too:
+      name: Also alert on test events
+      description: The "Send a test alert" button on LiferCam's Settings page.
+      default: true
+      selector:
+        boolean:
+
+mode: queued
+max: 30
+max_exceeded: silent
+
+# With no heard entity the second trigger has nothing to watch and is left out.
+trigger_variables:
+  heard_chosen: !input heard_entity
+
+triggers:
+  - trigger: event.received
+    target:
+      entity_id: !input visit_entity
+    options:
+      event_type:
+        - visit
+        - new_species
+        - back
+        - test
+  - trigger: event.received
+    enabled: "{{ heard_chosen | count > 0 }}"
+    target:
+      entity_id: !input heard_entity
+    options:
+      event_type:
+        - heard
+        - first_heard
+        - heard_back
+
+variables:
+  heard_entity: !input heard_entity
+  alert_on: !input alert_on
+  cameras: !input cameras
+  skip: !input skip
+  quiet_minutes: !input quiet_minutes
+  picture: !input picture
+  picture_entity: !input picture_entity
+  test_too: !input test_too
+  kind: "{{ trigger.to_state.attributes.event_type }}"
+  species: "{{ trigger.to_state.attributes.common_name }}"
+  species_id: "{{ trigger.to_state.attributes.species_id }}"
+  camera: "{{ trigger.to_state.attributes.camera | string | lower }}"
+  # The event types the ticked boxes stand for.
+  wanted: >-
+    {% set heard = heard_entity | count > 0 %}
+    {{ (['new_species'] if 'new_species' in alert_on else [])
+       + (['back'] if 'back' in alert_on else [])
+       + (['heard_back'] if 'back' in alert_on and heard else [])
+       + (['visit', 'new_species', 'back'] if 'every_visit' in alert_on else [])
+       + (['first_heard'] if 'first_heard' in alert_on and heard else [])
+       + (['heard', 'first_heard', 'heard_back'] if 'every_heard' in alert_on and heard else []) }}
+  camera_names: "{{ cameras | map('trim') | map('lower') | reject('eq', '') | list }}"
+  skipped: >-
+    {% set names = skip | map('trim') | map('lower') | list %}
+    {{ species | string | lower in names or species_id | string | lower in names }}
+  # LiferCam says in "earlier" what it sent of this species today, oldest
+  # first, each as seconds ago, event type and camera. Going through them finds
+  # the last one this automation would have alerted on. A new species at the
+  # feeder always alerts: having heard it earlier does not hold it back.
+  quiet_over: >-
+    {% set quiet = quiet_minutes | int(0) * 60 %}
+    {% set found = namespace(ago=none) %}
+    {% for sent in trigger.to_state.attributes.earlier | default([]) %}
+      {% if sent[1] in wanted and (camera_names | count == 0 or sent[2] | lower in camera_names) %}
+        {% if found.ago is none or found.ago - sent[0] >= quiet or sent[1] == 'new_species' %}
+          {% set found.ago = sent[0] %}
+        {% endif %}
+      {% endif %}
+    {% endfor %}
+    {{ found.ago is none or found.ago >= quiet }}
+
+conditions:
+  - condition: template
+    value_template: >-
+      {% if kind == 'test' %}
+        {{ test_too }}
+      {% else %}
+        {{ kind in wanted
+           and (camera_names | count == 0 or camera in camera_names)
+           and not skipped
+           and (quiet_over or kind == 'new_species') }}
+      {% endif %}
+
+actions:
+  - variables:
+      message: >-
+        {% if kind == 'test' %}Test alert from LiferCam: {{ species }}
+        {%- elif kind == 'new_species' %}New at your feeder: {{ species }}
+        {%- elif kind == 'back' %}Back at your feeder: {{ species }}
+        {%- elif kind == 'first_heard' %}Heard for the first time: {{ species }}
+        {%- elif kind == 'heard_back' %}Heard again: {{ species }}
+        {%- elif kind == 'heard' %}Heard: {{ species }}
+        {%- else %}{{ species }} at the feeder
+        {%- endif %}
+      image: >-
+        {% if kind in ['heard', 'first_heard', 'heard_back'] %}
+        {% elif picture == 'entity' and picture_entity | count > 0 %}/api/image_proxy/{{ picture_entity | first }}
+        {% elif picture == 'url' %}{{ trigger.to_state.attributes.picture_url | default('', true) }}
+        {% endif %}
+  - action: !input notify_action
+    data:
+      title: !input title
+      message: "{{ message }}"
+      data: "{{ {'image': image} if image else {} }}"

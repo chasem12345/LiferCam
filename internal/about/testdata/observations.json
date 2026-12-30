@@ -1,0 +1,232 @@
+{
+ "total_results": 8438,
+ "page": 1,
+ "per_page": 30,
+ "results": [
+  {
+   "id": 42898609,
+   "quality_grade": "research",
+   "captive": false,
+   "spam": false,
+   "license_code": "cc-by-nc",
+   "flags": [],
+   "user": {
+    "id": 18701
+   },
+   "taxon": {
+    "id": 7513,
+    "rank": "species",
+    "name": "Thryothorus ludovicianus",
+    "ancestor_ids": [
+     48460,
+     1,
+     2,
+     355675,
+     3,
+     7251,
+     15964,
+     7510,
+     7513
+    ]
+   },
+   "photos": [
+    {
+     "id": 68118703,
+     "license_code": "cc-by",
+     "original_dimensions": {
+      "width": 1881,
+      "height": 1881
+     },
+     "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/68118703/square.jpg",
+     "attribution": "(c) Mark Apgar, some rights reserved (CC BY)",
+     "flags": [],
+     "moderator_actions": [],
+     "hidden": false
+    }
+   ],
+   "annotations": [
+    {
+     "controlled_attribute_id": 17,
+     "controlled_value_id": 18,
+     "vote_score": 1
+    },
+    {
+     "controlled_attribute_id": 22,
+     "controlled_value_id": 24,
+     "vote_score": 1
+    },
+    {
+     "controlled_attribute_id": 22,
+     "controlled_value_id": 35,
+     "vote_score": 1
+    }
+   ]
+  },
+  {
+   "id": 59685114,
+   "quality_grade": "research",
+   "captive": false,
+   "spam": false,
+   "license_code": "cc0",
+   "flags": [],
+   "user": {
+    "id": 137761
+   },
+   "taxon": {
+    "id": 7513,
+    "rank": "species",
+    "name": "Thryothorus ludovicianus",
+    "ancestor_ids": [
+     48460,
+     1,
+     2,
+     355675,
+     3,
+     7251,
+     15964,
+     7510,
+     7513
+    ]
+   },
+   "photos": [
+    {
+     "id": 95382849,
+     "license_code": "cc0",
+     "original_dimensions": {
+      "width": 2048,
+      "height": 1460
+     },
+     "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/95382849/square.jpeg",
+     "attribution": "no rights reserved",
+     "flags": [],
+     "moderator_actions": [],
+     "hidden": false
+    },
+    {
+     "id": 95383279,
+     "license_code": "cc0",
+     "original_dimensions": {
+      "width": 2048,
+      "height": 1482
+     },
+     "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/95383279/square.jpeg",
+     "attribution": "no rights reserved",
+     "flags": [],
+     "moderator_actions": [],
+     "hidden": false
+    }
+   ],
+   "annotations": []
+  },
+  {
+   "id": 252447587,
+   "quality_grade": "research",
+   "captive": false,
+   "spam": false,
+   "license_code": "cc-by",
+   "flags": [],
+   "user": {
+    "id": 6791358
+   },
+   "taxon": {
+    "id": 7513,
+    "rank": "species",
+    "name": "Thryothorus ludovicianus",
+    "ancestor_ids": [
+     48460,
+     1,
+     2,
+     355675,
+     3,
+     7251,
+     15964,
+     7510,
+     7513
+    ]
+   },
+   "photos": [
+    {
+     "id": 451942870,
+     "license_code": "cc-by",
+     "original_dimensions": {
+      "width": 1152,
+      "height": 2048
+     },
+     "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/451942870/square.jpeg",
+     "attribution": "(c) diana schwartz, some rights reserved (CC BY)",
+     "flags": [],
+     "moderator_actions": [],
+     "hidden": false
+    },
+    {
+     "id": 451942881,
+     "license_code": "cc-by",
+     "original_dimensions": {
+      "width": 1152,
+      "height": 2048
+     },
+     "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/451942881/square.jpeg",
+     "attribution": "(c) diana schwartz, some rights reserved (CC BY)",
+     "flags": [],
+     "moderator_actions": [],
+     "hidden": false
+    }
+   ],
+   "annotations": [
+    {
+     "controlled_attribute_id": 17,
+     "controlled_value_id": 18,
+     "vote_score": 0
+    },
+    {
+     "controlled_attribute_id": 22,
+     "controlled_value_id": 24,
+     "vote_score": 0
+    }
+   ]
+  },
+  {
+   "id": 19848910,
+   "quality_grade": "research",
+   "captive": false,
+   "spam": false,
+   "license_code": "cc-by-nc",
+   "flags": [],
+   "user": {
+    "id": 10723
+   },
+   "taxon": {
+    "id": 7513,
+    "rank": "species",
+    "name": "Thryothorus ludovicianus",
+    "ancestor_ids": [
+     48460,
+     1,
+     2,
+     355675,
+     3,
+     7251,
+     15964,
+     7510,
+     7513
+    ]
+   },
+   "photos": [
+    {
+     "id": 30601732,
+     "license_code": "cc-by",
+     "original_dimensions": {
+      "width": 1011,
+      "height": 674
+     },
+     "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/30601732/square.jpg",
+     "attribution": "(c) Chris McAnlis, some rights reserved (CC BY)",
+     "flags": [],
+     "moderator_actions": [],
+     "hidden": false
+    }
+   ],
+   "annotations": []
+  }
+ ]
+}

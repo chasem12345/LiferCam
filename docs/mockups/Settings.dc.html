@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>LiferCam settings</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+a{color:#2f6b4f}a:hover{color:#1f4a36}
+</style>
+</helmet>
+<div style="background: #f4f6f3; color: #1b1f1c; font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; padding-bottom: 40px">
+  <nav aria-label="Sections" style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px 28px; padding: 12px 24px; background: #ffffff; border-bottom: 1px solid #dde2dc">
+    <div style="font-size: 20px; font-weight: 700">LiferCam</div>
+    <div style="display: flex; flex-wrap: wrap; gap: 4px">
+      <a href="TodayWide.dc.html" style="min-height: 40px; display: flex; align-items: center; padding: 0 14px; border-radius: 10px; color: #1b1f1c; font-size: 15px; font-weight: 600; text-decoration: none">Today</a>
+      <a href="Check.dc.html" style="min-height: 40px; display: flex; align-items: center; gap: 8px; padding: 0 14px; border-radius: 10px; color: #1b1f1c; font-size: 15px; font-weight: 600; text-decoration: none"><span>Check</span><span style="padding: 1px 8px; border-radius: 999px; background: #2f6b4f; color: #ffffff; font-size: 12px; font-weight: 700">13</span></a>
+      <a href="FeederList.dc.html" style="min-height: 40px; display: flex; align-items: center; padding: 0 14px; border-radius: 10px; color: #1b1f1c; font-size: 15px; font-weight: 600; text-decoration: none">Feeder list</a>
+      <a href="Settings.dc.html" style="min-height: 40px; display: flex; align-items: center; padding: 0 14px; border-radius: 10px; background: #e3efe7; color: #2f6b4f; font-size: 15px; font-weight: 700; text-decoration: none">Settings</a>
+    </div>
+    <div style="margin-left: auto; display: flex; align-items: center; gap: 8px; font-size: 14px; color: #5b635d">
+      <span style="width: 8px; height: 8px; border-radius: 50%; background: #2f6b4f"></span>
+      <span>Feeder camera · watching</span>
+    </div>
+  </nav>
+
+  <div style="max-width: 1232px; margin: 0 auto; padding: 24px 24px 0; display: flex; flex-direction: column; gap: 20px">
+    <h1 style="margin: 0; font-size: 28px; line-height: 1.2">Settings</h1>
+    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(420px, 100%), 1fr)); gap: 20px; align-items: start">
+
+      <section style="display: flex; flex-direction: column; gap: 14px; padding: 18px; border-radius: 16px; background: #ffffff; border: 1px solid #dde2dc">
+        <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px">
+          <h2 style="margin: 0; font-size: 18px">Cameras</h2>
+          <a href="AddCamera.dc.html" style="min-height: 40px; display: flex; align-items: center; padding: 0 14px; border-radius: 10px; background: #2f6b4f; color: #ffffff; font-size: 14px; font-weight: 700; text-decoration: none">Add a camera</a>
+        </div>
+        <div style="display: flex; gap: 14px; align-items: flex-start; padding: 12px; border-radius: 12px; background: #f4f6f3">
+          <img src="/_blob/8176385de40131e4fc5f56c5482ee682" alt="The feeder camera's picture" style="flex: none; width: 128px; height: 72px; border-radius: 8px; object-fit: cover">
+          <div style="min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 3px">
+            <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px"><span style="font-size: 16px; font-weight: 700">Feeder</span><span style="padding: 1px 8px; border-radius: 999px; background: #e3efe7; color: #2f6b4f; font-size: 12px; font-weight: 700">Connected</span></div>
+            <div style="font-size: 14px">Watching the small stream, 640 × 360, 5 pictures a second</div>
+            <div style="font-size: 14px">Keeping pictures from the large stream, 3840 × 2160</div>
+            <div style="font-size: 13px; color: #5b635d">Sound: on the camera, not used yet</div>
+          </div>
+          <button style="min-height: 40px; padding: 0 14px; border-radius: 10px; border: 1px solid #dde2dc; background: #ffffff; color: #1b1f1c; font: inherit; font-size: 14px; font-weight: 600">Change</button>
+        </div>
+      </section>
+
+      <section style="display: flex; flex-direction: column; gap: 14px; padding: 18px; border-radius: 16px; background: #ffffff; border: 1px solid #dde2dc">
+        <h2 style="margin: 0; font-size: 18px">Where the feeder is</h2>
+        <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px">
+          <div style="display: flex; flex-direction: column; gap: 4px">
+            <label for="country" style="font-size: 13px; color: #5b635d">Country</label>
+            <select id="country" style="min-height: 44px; padding: 0 10px; border-radius: 10px; border: 1px solid #dde2dc; background: #ffffff; color: #1b1f1c; font: inherit; font-size: 15px"><option>United States</option><option>Canada</option><option>Mexico</option><option>United Kingdom</option></select>
+          </div>
+          <div style="display: flex; flex-direction: column; gap: 4px">
+            <label for="state" style="font-size: 13px; color: #5b635d">State</label>
+            <select id="state" style="min-height: 44px; padding: 0 10px; border-radius: 10px; border: 1px solid #dde2dc; background: #ffffff; color: #1b1f1c; font: inherit; font-size: 15px"><option>Oklahoma</option></select>
+          </div>
+        </div>
+        <div style="font-size: 14px">Names are chosen from the 351 species recorded in Oklahoma in December. The list follows the month.</div>
+        <div style="font-size: 13px; color: #5b635d">Only the country and state are used. LiferCam never asks for an address or a position.</div>
+      </section>
+
+      <section style="display: flex; flex-direction: column; gap: 14px; padding: 18px; border-radius: 16px; background: #ffffff; border: 1px solid #dde2dc">
+        <h2 style="margin: 0; font-size: 18px">Naming</h2>
+        <div style="display: flex; align-items: center; justify-content: space-between; gap: 16px">
+          <div style="display: flex; flex-direction: column; gap: 2px"><label for="ask-new" style="font-size: 15px; font-weight: 600">Ask me before a new species counts</label><div style="font-size: 13px; color: #5b635d">It waits on the Check page until you say yes.</div></div>
+          <input id="ask-new" type="checkbox" checked style="flex: none; width: 24px; height: 24px; accent-color: #2f6b4f">
+        </div>
+        <div style="display: flex; align-items: center; justify-content: space-between; gap: 16px">
+          <div style="display: flex; flex-direction: column; gap: 2px"><label for="sure" style="font-size: 15px; font-weight: 600">Name a bird only when this sure</label><div style="font-size: 13px; color: #5b635d">Below this it is listed as not named, with its best guess.</div></div>
+          <select id="sure" style="flex: none; min-height: 44px; padding: 0 10px; border-radius: 10px; border: 1px solid #dde2dc; background: #ffffff; color: #1b1f1c; font: inherit; font-size: 15px"><option>50%</option><option>70%</option><option>90%</option></select>
+        </div>
+        <div style="display: flex; align-items: center; justify-content: space-between; gap: 16px">
+          <div style="display: flex; flex-direction: column; gap: 2px"><label for="gap" style="font-size: 15px; font-weight: 600">One visit ends after the bird is gone for</label><div style="font-size: 13px; color: #5b635d">A hop out of view shorter than this stays the same visit.</div></div>
+          <select id="gap" style="flex: none; min-height: 44px; padding: 0 10px; border-radius: 10px; border: 1px solid #dde2dc; background: #ffffff; color: #1b1f1c; font: inherit; font-size: 15px"><option>30 seconds</option><option>1 minute</option><option>2 minutes</option></select>
+        </div>
+      </section>
+
+      <section style="display: flex; flex-direction: column; gap: 14px; padding: 18px; border-radius: 16px; background: #ffffff; border: 1px solid #dde2dc">
+        <h2 style="margin: 0; font-size: 18px">Keeping</h2>
+        <div style="display: flex; align-items: center; justify-content: space-between; gap: 16px">
+          <label for="keep-pics" style="font-size: 15px; font-weight: 600">Keep pictures for</label>
+          <select id="keep-pics" style="flex: none; min-height: 44px; padding: 0 10px; border-radius: 10px; border: 1px solid #dde2dc; background: #ffffff; color: #1b1f1c; font: inherit; font-size: 15px"><option>90 days</option><option>30 days</option><option>1 year</option><option>For good</option></select>
+        </div>
+        <div style="display: flex; align-items: center; justify-content: space-between; gap: 16px">
+          <label for="keep-clips" style="font-size: 15px; font-weight: 600">Keep clips for</label>
+          <select id="keep-clips" style="flex: none; min-height: 44px; padding: 0 10px; border-radius: 10px; border: 1px solid #dde2dc; background: #ffffff; color: #1b1f1c; font: inherit; font-size: 15px"><option>14 days</option><option>7 days</option><option>30 days</option><option>No clips</option></select>
+        </div>
+        <div style="display: flex; align-items: center; justify-content: space-between; gap: 16px">
+          <label for="keep-size" style="font-size: 15px; font-weight: 600">Never use more than</label>
+          <select id="keep-size" style="flex: none; min-height: 44px; padding: 0 10px; border-radius: 10px; border: 1px solid #dde2dc; background: #ffffff; color: #1b1f1c; font: inherit; font-size: 15px"><option>50 GB</option><option>20 GB</option><option>200 GB</option></select>
+        </div>
+        <div style="font-size: 13px; color: #5b635d">The oldest go first. Anything you marked "Keep for good" stays.</div>
+      </section>
+
+      <section style="display: flex; flex-direction: column; gap: 12px; padding: 18px; border-radius: 16px; background: #ffffff; border: 1px solid #dde2dc">
+        <h2 style="margin: 0; font-size: 18px">This box</h2>
+        <div style="display: flex; flex-direction: column; gap: 8px; font-size: 14px">
+          <div style="display: flex; justify-content: space-between; gap: 12px"><span>Running since</span><span style="font-weight: 600">6:59 am, no restarts</span></div>
+          <div style="display: flex; justify-content: space-between; gap: 12px"><span>Processor</span><span style="font-weight: 600">1.3 of 6 cores busy</span></div>
+          <div style="display: flex; justify-content: space-between; gap: 12px"><span>Memory</span><span style="font-weight: 600">950 MB</span></div>
+          <div style="display: flex; justify-content: space-between; gap: 12px"><span>Finding birds</span><span style="font-weight: 600">58 ms a picture</span></div>
+          <div style="display: flex; justify-content: space-between; gap: 12px"><span>Naming a bird</span><span style="font-weight: 600">0.34 s</span></div>
+        </div>
+      </section>
+
+      <section style="display: flex; flex-direction: column; gap: 12px; padding: 18px; border-radius: 16px; background: #ffffff; border: 1px solid #dde2dc">
+        <h2 style="margin: 0; font-size: 18px">This page</h2>
+        <div style="display: flex; align-items: center; justify-content: space-between; gap: 16px">
+          <div style="display: flex; flex-direction: column; gap: 2px"><div style="font-size: 15px; font-weight: 600">Password</div><div style="font-size: 13px; color: #5b635d">Asked for on every new phone or computer.</div></div>
+          <button style="min-height: 44px; padding: 0 14px; border-radius: 10px; border: 1px solid #dde2dc; background: #ffffff; color: #1b1f1c; font: inherit; font-size: 14px; font-weight: 600">Change</button>
+        </div>
+        <div style="display: flex; align-items: center; justify-content: space-between; gap: 16px">
+          <div style="display: flex; flex-direction: column; gap: 2px"><label for="theme" style="font-size: 15px; font-weight: 600">Look</label><div style="font-size: 13px; color: #5b635d">Light, dark, or the same as the device.</div></div>
+          <select id="theme" style="flex: none; min-height: 44px; padding: 0 10px; border-radius: 10px; border: 1px solid #dde2dc; background: #ffffff; color: #1b1f1c; font: inherit; font-size: 15px"><option>Same as the device</option><option>Light</option><option>Dark</option></select>
+        </div>
+      </section>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":980}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

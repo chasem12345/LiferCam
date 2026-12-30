@@ -1,0 +1,11 @@
+Debian, under the Docker image
+
+The image starts from debian:trixie-slim and adds ca-certificates, tzdata, and
+the OpenSSL and zlib that ffmpeg uses. Its packages each have their own
+licence, many of them the GNU GPL or LGPL. They are not part of LiferCam.
+
+In the image:
+  each package's licence  /usr/share/doc/<package>/copyright
+  the common licences     /usr/share/common-licenses/
+  the packages installed  dpkg-query -W
+Source code: https://sources.debian.org/ and https://snapshot.debian.org/

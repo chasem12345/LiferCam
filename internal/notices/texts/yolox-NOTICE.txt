@@ -1,0 +1,17 @@
+LiferCam's bird finder: yolox_s.onnx (YOLOX-S)
+
+YOLOX, Copyright 2021 Megvii, Base Detection (the line in the repository's
+LICENSE file). Licensed under the Apache License, Version 2.0:
+http://www.apache.org/licenses/LICENSE-2.0
+
+Source: https://github.com/Megvii-BaseDetection/YOLOX, release 0.1.1rc0,
+asset yolox_s.onnx. NOT MODIFIED: the file is the published one, byte for byte.
+
+The project's pages state no separate licence for the released weights.
+
+The model was trained on the COCO dataset (https://cocodataset.org/). COCO's
+terms say its annotations belong to the COCO Consortium and are licensed under
+the Creative Commons Attribution 4.0 License
+(https://creativecommons.org/licenses/by/4.0/), and that the Consortium does not
+own the copyright of the images. No COCO image or annotation is shipped with
+LiferCam.

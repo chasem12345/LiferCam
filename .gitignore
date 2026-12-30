@@ -1,0 +1,28 @@
+# Built programs
+/bin/
+*.exe
+*.test
+
+# Anything local: camera addresses and passwords, footage, models and data
+# live outside the repo (~/lifercam on the bench) and must never be added.
+*.db
+*.db-wal
+*.db-shm
+/data/
+/footage/
+/models/
+*.onnx
+*.f32
+lifercam.json
+*.local.json
+.claude/
+.tmp-*
+
+# Docker: your own copies (made from the .example files) stay out of git
+.env
+compose.yaml
+compose.override.yaml
+/config/
+
+# The maintainers' measurement notes stay on their own machine
+/docs/measured/

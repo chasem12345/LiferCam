@@ -1,0 +1,22 @@
+LiferCam's bird namer: bioclip2_vision_int8.onnx, bioclip2_text_v2026.f32 and
+bioclip2_labels_v2026.json
+
+BioCLIP 2 by the Imageomics Institute and others, released under the MIT
+License. The copyright lines and the licence are in the text that goes with
+this notice (the LICENSE file of https://github.com/Imageomics/bioclip-2,
+commit 49e1cf50e0341ed41d13353d23cbf963bdb1293a).
+
+Model: https://huggingface.co/imageomics/bioclip-2, revision
+2957b322090f9cb17ae72c71981c7218a28d81e0. Its model card says it was trained on
+TreeOfLife-200M, starting from a CLIP ViT-L/14 model trained on LAION-2B
+(https://huggingface.co/laion/CLIP-ViT-L-14-laion2B-s32B-b82K, MIT).
+
+Paper: Gu, J. et al. (2025). BioCLIP 2: Emergent Properties from Scaling
+Hierarchical Contrastive Learning. https://doi.org/10.48550/arXiv.2505.23883
+
+MODIFIED (by the LiferList project, 2026-11-19). The weights were not retrained
+or fine-tuned. The image tower alone was exported to ONNX, constant Split and
+Transpose nodes were folded into the weights, and the MatMul weights were
+quantised to 8 bits. The text tower was run once over one prompt for each
+species of the names file and the results stored as a table. The labels file
+lists the species of the table's rows.

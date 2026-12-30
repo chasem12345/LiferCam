@@ -1,0 +1,11 @@
+ONNX Runtime 1.30.0, in the Docker image
+
+Microsoft's official Linux x86-64 build, not modified:
+https://github.com/microsoft/onnxruntime/releases/tag/v1.30.0
+MIT License. It is built with other projects, whose notices are in
+ThirdPartyNotices beside this.
+
+One of them, Eigen, is under the Mozilla Public License 2.0. Its source code is
+available from https://gitlab.com/libeigen/eigen ; the version ONNX Runtime
+1.30.0 is built with is commit 1d8b82b0740839c0de7f1242a3585e3390ff5f33, named in
+https://github.com/microsoft/onnxruntime/blob/v1.30.0/cmake/deps.txt

@@ -1,0 +1,40 @@
+LiferCam bird sound naming: audio model files
+Release perch_v2_cpu-1+split-birds-f16-2
+
+This directory holds two machine-learning model files that LiferCam runs on the owner's own box. Both are derived from one
+original model, Perch 2.0 by Google, licensed under the Apache License, Version 2.0; a copy of the licence is in
+LICENSE-APACHE-2.0.txt in this directory, and at https://www.apache.org/licenses/LICENSE-2.0
+
+Original model: Perch 2.0 (Bird Vocalization Classifier), CPU variant.
+   Copyright 2025 Google, LLC. Licensed under the Apache License, Version 2.0.
+   Source: Kaggle Models, google/bird-vocalization-classifier, TensorFlow2 variation "perch_v2_cpu", version 1
+   (https://www.kaggle.com/models/google/bird-vocalization-classifier/tensorFlow2/perch_v2_cpu), downloaded as
+   perch_v2_cpu-v1.tar.gz (sha256 85218bec58c8dd8a372fe5251b7e0266500c015c2bea4b4e91837fe700b2ba31).
+   Paper: "Perch 2.0: The Bittern Lesson for Bioacoustics", arXiv:2508.04665.
+
+MODIFIED BY LIFERLIST (2026-10-18). The two files below are a converted and split form of the original TensorFlow
+SavedModel. The weights were not retrained. They were changed only as listed here. The changes:
+
+1. perch_v2_backbone_f32.onnx: the audio frontend and the EfficientNet-B3 embedding network.
+   - The SavedModel was lowered to TFLite (float32, built-in ops only) with TensorFlow 2.20's converter, and the part
+     from the log-mel spectrogram to the embeddings was converted to the ONNX format (opset 18) with tf2onnx 1.17.0.
+   - The audio frontend (framing, Hann window, 1024-point DFT, 128-band mel filterbank, log scaling) was rebuilt as a
+     small ONNX graph from the TFLite model's own constants and joined in front of the converted network, so the file
+     takes a 5-second, 32 kHz, mono waveform (input "inputs", shape [batch, 160000]) and returns "embedding"
+     [batch, 1536] and "spatial_embedding" [batch, 16, 4, 1536]. Its output matches the original to within 1e-4.
+
+2. head_birds_f16.onnx: the ProtoPNet classification head, pruned and stored in 16-bit floats.
+   - Of the original 14,795 classes, only the 10,298 bird classes that LiferList maps to AviList species are kept;
+     the prototypes, weights and biases of every other class (non-bird animals and general sound events) were removed.
+   - The remaining prototypes are stored as float16 and cast back to float32 inside the graph; the cosine similarity,
+     max over positions and prototypes, and weighted sum are unchanged. The head takes "spatial_embedding" and
+     returns "label" [batch, 10298] (uncalibrated logits, in the kept classes' order).
+
+The conversion and pruning are tools/audio-id-eval/{to_tflite.py, build_split.py, prune_head.py} in the LiferList
+repository, run with the pinned packages of tools/audio-id-eval/requirements.txt. A rebuild is checked by parity with
+the original model, not by hash (docs/design/research/audio-id-eval-2026-10-18.md §2).
+
+The model's class labels are iNaturalist scientific names; LiferList matches them to AviList names,
+and LiferCam uses the same table. The model was trained by Google on public bird-sound recordings
+from Xeno-canto, iNaturalist and the Tierstimmenarchiv, among other sources (see the paper); no recording from
+those collections is stored, shipped or shown by LiferList or LiferCam.

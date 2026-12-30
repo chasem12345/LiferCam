@@ -1,0 +1,20 @@
+Text and photos LiferCam fetches for a species page
+
+These are not shipped with the program. A box fetches them for itself and keeps
+them in its data folder. Each is shown with its credit and licence.
+
+Wikipedia text
+  Written by Wikipedia's contributors, licensed under CC BY-SA 4.0:
+  https://creativecommons.org/licenses/by-sa/4.0/
+  Credit is given by the link to the article, whose history lists the authors.
+  LiferCam shows only the article's opening, with markup removed.
+  Terms: https://foundation.wikimedia.org/wiki/Policy:Terms_of_Use
+
+iNaturalist photos
+  Each belongs to the person who took it and has its own licence. LiferCam
+  takes only CC0 1.0, CC BY 4.0 and CC BY-SA 4.0, and shows the credit as
+  iNaturalist words it. They come from the species' own page there, or from
+  observations of the species.
+  Terms: https://www.inaturalist.org/terms
+
+Neither Wikipedia, the Wikimedia Foundation nor iNaturalist endorses LiferCam.

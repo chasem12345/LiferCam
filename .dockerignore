@@ -1,0 +1,19 @@
+# Only the source goes into the build. (.git is read for the commit id alone
+# and stays in the build stage.)
+.claude
+.env
+compose.yaml
+bin
+config
+data
+models
+footage
+docs
+*.md
+*.db
+*.db-wal
+*.db-shm
+*.onnx
+*.f32
+lifercam.json
+*.local.json

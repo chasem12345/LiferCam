@@ -1,0 +1,8 @@
+
+# ---- Home Assistant app: added to the Dockerfile by tools/addon/make.sh ----
+# Home Assistant makes /data for the app and it belongs to root.
+USER root
+COPY run.sh /usr/local/bin/lifercam-app
+RUN chmod 0755 /usr/local/bin/lifercam-app
+ENTRYPOINT ["/usr/local/bin/lifercam-app"]
+CMD []

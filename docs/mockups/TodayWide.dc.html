@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>LiferCam today, on a computer</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+a{color:#2f6b4f}a:hover{color:#1f4a36}
+</style>
+</helmet>
+<div style="background: #f4f6f3; color: #1b1f1c; font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; padding-bottom: 40px">
+  <nav aria-label="Sections" style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px 28px; padding: 12px 24px; background: #ffffff; border-bottom: 1px solid #dde2dc">
+    <div style="font-size: 20px; font-weight: 700">LiferCam</div>
+    <div style="display: flex; flex-wrap: wrap; gap: 4px">
+      <a href="TodayWide.dc.html" style="min-height: 40px; display: flex; align-items: center; padding: 0 14px; border-radius: 10px; background: #e3efe7; color: #2f6b4f; font-size: 15px; font-weight: 700; text-decoration: none">Today</a>
+      <a href="Check.dc.html" style="min-height: 40px; display: flex; align-items: center; gap: 8px; padding: 0 14px; border-radius: 10px; color: #1b1f1c; font-size: 15px; font-weight: 600; text-decoration: none"><span>Check</span><span style="padding: 1px 8px; border-radius: 999px; background: #2f6b4f; color: #ffffff; font-size: 12px; font-weight: 700">13</span></a>
+      <a href="FeederList.dc.html" style="min-height: 40px; display: flex; align-items: center; padding: 0 14px; border-radius: 10px; color: #1b1f1c; font-size: 15px; font-weight: 600; text-decoration: none">Feeder list</a>
+      <a href="Settings.dc.html" style="min-height: 40px; display: flex; align-items: center; padding: 0 14px; border-radius: 10px; color: #1b1f1c; font-size: 15px; font-weight: 600; text-decoration: none">Settings</a>
+    </div>
+    <div style="margin-left: auto; display: flex; align-items: center; gap: 8px; font-size: 14px; color: #5b635d">
+      <span style="width: 8px; height: 8px; border-radius: 50%; background: #2f6b4f"></span>
+      <span>Feeder camera · watching</span>
+    </div>
+  </nav>
+
+  <div style="max-width: 1232px; margin: 0 auto; padding: 24px 24px 0; display: flex; flex-direction: column; gap: 28px">
+    <div style="display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start">
+      <div style="flex: 999 1 560px; min-width: 0; display: flex; flex-direction: column; gap: 16px">
+        <div style="position: relative; border-radius: 16px; overflow: hidden; background: #1b1f1c; aspect-ratio: 16 / 9">
+          <img src="/_blob/8176385de40131e4fc5f56c5482ee682" alt="The feeders as the camera sees them now" style="width: 100%; height: 100%; object-fit: cover; display: block">
+          <div style="position: absolute; left: 14px; top: 14px; display: flex; align-items: center; gap: 6px; padding: 5px 12px; border-radius: 999px; background: rgba(15,20,17,0.78); color: #ffffff; font-size: 13px; font-weight: 600">
+            <span style="width: 8px; height: 8px; border-radius: 50%; background: #7fc29b"></span>
+            <span>Live</span>
+          </div>
+          <div style="position: absolute; left: 14px; bottom: 14px; display: flex; flex-wrap: wrap; gap: 8px">
+            <span style="padding: 5px 12px; border-radius: 999px; background: #ffffff; color: #1b1f1c; font-size: 13px; font-weight: 600">Northern Flicker</span>
+            <span style="padding: 5px 12px; border-radius: 999px; background: #ffffff; color: #1b1f1c; font-size: 13px; font-weight: 600">House Sparrow</span>
+          </div>
+        </div>
+        <div style="display: flex; flex-direction: column; gap: 12px; padding: 16px; border-radius: 16px; background: #ffffff; border: 1px solid #dde2dc">
+          <h2 style="margin: 0; font-size: 16px">Visits through the morning</h2>
+          <div style="display: flex; align-items: flex-end; gap: 8px; height: 120px">
+            <sc-for list="{{bars}}" as="b" hint-placeholder-count="9">
+              <div style="flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 4px; height: 100%">
+                <div style="font-size: 12px; color: #5b635d; font-variant-numeric: tabular-nums">{{b.n}}</div>
+                <div style="width: 100%; height: {{b.h}}; border-radius: 6px 6px 0 0; background: #2f6b4f"></div>
+              </div>
+            </sc-for>
+          </div>
+          <div style="display: flex; gap: 8px">
+            <sc-for list="{{bars}}" as="b" hint-placeholder-count="9">
+              <div style="flex: 1; min-width: 0; text-align: center; font-size: 12px; color: #5b635d; font-variant-numeric: tabular-nums">{{b.t}}</div>
+            </sc-for>
+          </div>
+        </div>
+      </div>
+
+      <div style="flex: 1 1 340px; min-width: 0; display: flex; flex-direction: column; gap: 16px">
+        <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px">
+          <h1 style="margin: 0; font-size: 24px; line-height: 1.2">Thursday 24 Dec</h1>
+          <div style="display: flex; gap: 6px">
+            <button aria-label="Day before" style="width: 44px; height: 44px; border-radius: 12px; border: 1px solid #dde2dc; background: #ffffff; color: #1b1f1c; font-size: 18px">‹</button>
+            <button aria-label="Day after" style="width: 44px; height: 44px; border-radius: 12px; border: 1px solid #dde2dc; background: #ffffff; color: #1b1f1c; font-size: 18px">›</button>
+          </div>
+        </div>
+        <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px">
+          <div style="padding: 12px; border-radius: 14px; background: #ffffff; border: 1px solid #dde2dc"><div style="font-size: 24px; font-weight: 700">146</div><div style="font-size: 13px; color: #5b635d">visits</div></div>
+          <div style="padding: 12px; border-radius: 14px; background: #ffffff; border: 1px solid #dde2dc"><div style="font-size: 24px; font-weight: 700">12</div><div style="font-size: 13px; color: #5b635d">species</div></div>
+          <div style="padding: 12px; border-radius: 14px; background: #ffffff; border: 1px solid #dde2dc"><div style="font-size: 24px; font-weight: 700">36</div><div style="font-size: 13px; color: #5b635d">not named</div></div>
+        </div>
+        <a href="Check.dc.html" style="display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 14px; border-radius: 14px; background: #e3efe7; color: #1b1f1c; text-decoration: none">
+          <div style="display: flex; flex-direction: column; gap: 2px">
+            <div style="font-size: 15px; font-weight: 700; color: #2f6b4f">13 to check</div>
+            <div style="font-size: 13px">1 species new to the feeder, 12 doubtful names</div>
+          </div>
+          <span aria-hidden="true" style="font-size: 20px; color: #2f6b4f">›</span>
+        </a>
+        <div style="display: flex; flex-direction: column; padding: 6px 14px; border-radius: 16px; background: #ffffff; border: 1px solid #dde2dc">
+          <sc-for list="{{visits}}" as="v" hint-placeholder-count="5">
+            <a href="Visit.dc.html" style="display: flex; align-items: center; gap: 12px; padding: 8px 0; color: #1b1f1c; text-decoration: none; border-bottom: 1px solid #eef0ec">
+              <img src="{{v.pic}}" alt="" style="flex: none; width: 52px; height: 52px; border-radius: 10px; object-fit: cover">
+              <div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px">
+                <div style="font-size: 15px; font-weight: 600">{{v.name}}</div>
+                <div style="font-size: 13px; color: #5b635d">{{v.sub}}</div>
+              </div>
+              <div style="font-size: 13px; color: #5b635d; font-variant-numeric: tabular-nums">{{v.at}}</div>
+            </a>
+          </sc-for>
+        </div>
+      </div>
+    </div>
+
+    <div style="display: flex; flex-direction: column; gap: 12px">
+      <h2 style="margin: 0; font-size: 18px">Species today</h2>
+      <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(170px, 100%), 1fr)); gap: 14px">
+        <sc-for list="{{species}}" as="s" hint-placeholder-count="12">
+          <a href="Visit.dc.html" style="display: flex; flex-direction: column; border-radius: 14px; overflow: hidden; background: #ffffff; border: 1px solid #dde2dc; color: #1b1f1c; text-decoration: none">
+            <img src="{{s.pic}}" alt="{{s.name}}" style="width: 100%; aspect-ratio: 1 / 1; object-fit: cover; display: block">
+            <div style="display: flex; flex-direction: column; gap: 2px; padding: 10px 12px 12px">
+              <div style="font-size: 15px; font-weight: 700; line-height: 1.25">{{s.name}}</div>
+              <div style="font-size: 13px; color: #5b635d">{{s.visits}}</div>
+              <div style="font-size: 13px; color: #5b635d">{{s.span}}</div>
+            </div>
+          </a>
+        </sc-for>
+      </div>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":1480}}'>
+class Component extends DCLogic {
+renderVals() {
+var counts = [['7:45', 2], ['8:00', 19], ['8:15', 3], ['8:30', 21], ['8:45', 19], ['9:00', 24], ['9:15', 24], ['9:30', 12], ['9:45', 22]];
+var bars = counts.map(function (c) { return { t: c[0], n: c[1], h: Math.max(4, Math.round(c[1] / 24 * 92)) + 'px' }; });
+var visits = [
+  { name: 'Northern Cardinal', sub: '100% sure · 36 s', at: '9:58 am', pic: '/_blob/f8f37d770ec9309257c63f99190fb4e5' },
+  { name: 'Orange-crowned Warbler', sub: '100% sure · 8 s', at: '9:58 am', pic: '/_blob/e8c18c33b992750e824939e532230120' },
+  { name: 'Northern Cardinal', sub: '99% sure · 2 at once · 45 s', at: '9:57 am', pic: '/_blob/d05559a7a82a326ffa1ca9006c17e3df' },
+  { name: 'Not named', sub: 'Could be House Finch · 1 min 7 s', at: '9:56 am', pic: '/_blob/847006e6e610d8a742542187f93f7f4d' },
+  { name: 'House Sparrow', sub: '98% sure · 6 at once · 3 min 29 s', at: '9:56 am', pic: '/_blob/0ea81f66f6f791c33ef3a1f270238de3' }
+];
+var species = [
+  { name: 'House Sparrow', visits: '36 visits · up to 7 at once', span: '7:59 to 9:59 am', pic: '/_blob/0ea81f66f6f791c33ef3a1f270238de3' },
+  { name: 'Northern Cardinal', visits: '34 visits · up to 5 at once', span: '8:00 to 9:59 am', pic: '/_blob/f8f37d770ec9309257c63f99190fb4e5' },
+  { name: 'American Goldfinch', visits: '19 visits · up to 4 at once', span: '8:03 to 9:51 am', pic: '/_blob/c920a3dd310273521d382c62b62df78c' },
+  { name: 'House Finch', visits: '17 visits · up to 5 at once', span: '8:01 to 9:52 am', pic: '/_blob/5798ad7395214335665ebf2dc3315de4' },
+  { name: 'Orange-crowned Warbler', visits: '11 visits', span: '8:00 to 9:59 am', pic: '/_blob/e8c18c33b992750e824939e532230120' },
+  { name: 'Northern Flicker', visits: '7 visits · up to 4 at once', span: '8:31 to 8:49 am', pic: '/_blob/7841712a529f292690320a61d3518ecc' },
+  { name: 'Downy Woodpecker', visits: '6 visits · up to 3 at once', span: '8:00 to 9:48 am', pic: '/_blob/77e934c075d827a74c694ed667171583' },
+  { name: 'Blue Jay', visits: '5 visits · up to 3 at once', span: '8:12 to 9:55 am', pic: '/_blob/2bcdae7f23ede6d1ff5dc4dbefbbfe76' },
+  { name: 'Pine Siskin', visits: '4 visits · first day here', span: '8:56 to 9:48 am', pic: '/_blob/feec68361bdb56c390c897742d5c83ec' },
+  { name: 'European Starling', visits: '3 visits · up to 4 at once', span: '7:59 to 8:42 am', pic: '/_blob/2efac312f13216e96f63220c76dd2d68' },
+  { name: 'Carolina Wren', visits: '2 visits', span: '8:09 to 8:52 am', pic: '/_blob/98623dc682e4cac90a3ac801ab82f4fa' },
+  { name: 'White-throated Sparrow?', visits: '2 visits · waiting for your check', span: '9:24 to 9:27 am', pic: '/_blob/ccf95e59058444d3997794265f5128e9' }
+];
+return { bars: bars, visits: visits, species: species };
+}
+}
+</script>
+</body>
+</html>

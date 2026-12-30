@@ -1,0 +1,11 @@
+Bird names and species ids (bird_names_v2026.json, and the ids in the model
+files and lists)
+
+AviList Core Team (2026). AviList: The Global Avian Checklist, v2026.
+https://doi.org/10.2173/avilist.v2026
+Licensed under the Creative Commons Attribution 4.0 International licence
+(CC BY 4.0): https://creativecommons.org/licenses/by/4.0/
+
+MODIFIED. Only the Avibase id, English name, scientific name and family of each
+species are kept, in another file format. The AviList Core Team does not
+endorse LiferCam. No warranty is given; see the licence.

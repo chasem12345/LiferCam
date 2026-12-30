@@ -1,0 +1,153 @@
+package web
+
+import (
+	"net/http/httptest"
+	"net/url"
+	"strings"
+	"testing"
+	"time"
+
+	"lifercam/internal/store"
+)
+
+// hear records runs of sound in a run, at a time after the fixture's start.
+func (f *fixture) hear(t *testing.T, run, species string, after time.Duration) {
+	t.Helper()
+	at := time.Date(2026, 12, 23, 10, 0, 0, 0, time.UTC).Add(after)
+	if err := f.st.SaveHeard(run, []store.Heard{{Camera: "feeder", Species: species, Start: at, End: at.Add(5 * time.Second), P: 0.8, Windows: 1}}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestTheDayPageListsWhatWasHeardOneLineASpecies(t *testing.T) {
+	f := newFixture(t)
+	if _, body := get(t, f.srv, "/"); strings.Contains(body, "<h2>Heard</h2>") {
+		t.Error("a heard section with nothing heard")
+	}
+	for i := 0; i < 40; i++ {
+		f.hear(t, f.r1, "jay", time.Duration(i)*time.Minute)
+	}
+	f.hear(t, f.r2, "card", 4*time.Hour)
+	f.hear(t, f.replay, "rare", 5*time.Hour)
+	_, body := get(t, f.srv, "/")
+	want(t, "day page", body, "<h2>Heard</h2>", "40 times · last at 10:39 am", "once · last at 2:00 pm", `href="/species?id=jay"`)
+	if n := strings.Count(body, `href="/species?id=jay"`); n != 1 {
+		t.Errorf("the jay has %d lines", n)
+	}
+	if strings.Contains(body, `href="/species?id=rare"`) {
+		t.Error("a replay's sound is on the day")
+	}
+}
+
+func TestADayWithOnlySoundsIsTheDayShown(t *testing.T) {
+	f := newFixture(t)
+	f.hear(t, f.r2, "jay", 48*time.Hour)
+	_, body := get(t, f.srv, "/")
+	want(t, "day page", body, "Fri 25 Dec 2026", "<h2>Heard</h2>")
+}
+
+func TestAVisitPageSaysWhatWasHeardDuringIt(t *testing.T) {
+	f := newFixture(t)
+	// The first visit is 10:00:00 to 10:00:09.
+	f.hear(t, f.r1, "wren", -25*time.Second) // ends 20 s before
+	f.hear(t, f.r1, "card", 2*time.Second)   // the visit's own bird
+	f.hear(t, f.r1, "jay", 38*time.Second)   // starts 29 s after
+	f.hear(t, f.r1, "rare", 50*time.Second)  // too late
+	_, body := get(t, f.srv, f.visitPage1)
+	want(t, "visit page", body, "Heard during this visit: Northern Cardinal (this visit&#39;s bird), Carolina Wren, ")
+	if _, heard, _ := strings.Cut(body, "Heard during this visit:"); strings.Contains(strings.SplitN(heard, "</p>", 2)[0], "Bunting") {
+		t.Error("a bird heard a minute later is listed")
+	}
+	// A replay's visit borrows nothing from the live microphone.
+	_, body = get(t, f.srv, "/visit?"+url.Values{"run": {f.replay}, "id": {"v1"}}.Encode())
+	if strings.Contains(body, "Heard during") {
+		t.Error("a replay's visit shows live sound")
+	}
+}
+
+func TestTheSpeciesPageSaysHowOftenItWasHeard(t *testing.T) {
+	f := newFixture(t)
+	if _, body := get(t, f.srv, "/species?id=card"); strings.Contains(body, "Times heard") {
+		t.Error("never heard, yet the page says so")
+	}
+	f.hear(t, f.r1, "card", time.Minute)
+	f.hear(t, f.r2, "card", 4*time.Hour)
+	// Nothing has counted yet, so only the sound is told.
+	_, body := get(t, f.srv, "/species?id=card")
+	want(t, "species page", body, "No visits yet.", "Times heard", "2 times", "Wed 23 Dec 2026, 10:01 am", "Wed 23 Dec 2026, 2:00 pm")
+	if err := f.st.SetFeeder("card", store.AnswerYes); err != nil {
+		t.Fatal(err)
+	}
+	_, body = get(t, f.srv, "/species?id=card")
+	want(t, "species page with visits", body, "Days seen", "Times heard", "Last heard")
+}
+
+func TestTheFeederListKeepsHeardButNotSeenApart(t *testing.T) {
+	f := newFixture(t)
+	f.hear(t, f.r1, "card", time.Minute)
+	f.hear(t, f.r1, "jay", time.Minute)
+	if err := f.st.SetFeeder("card", store.AnswerYes); err != nil {
+		t.Fatal(err)
+	}
+	_, check := get(t, f.srv, "/check")
+	_, body := get(t, f.srv, "/list")
+	want(t, "feeder list", body, "Heard but not seen", `href="/species?id=jay"`, "1 species seen at this feeder")
+	_, apart, _ := strings.Cut(body, "Heard but not seen")
+	if strings.Contains(apart, `id=card"`) {
+		t.Error("a species that was seen is listed as not seen")
+	}
+	if strings.Contains(check, `name="species" value="jay"`) {
+		t.Error("a heard bird made a card to check")
+	}
+	// Ruled out at the feeder, it is listed as heard no more.
+	if err := f.st.SetFeeder("jay", store.AnswerNever); err != nil {
+		t.Fatal(err)
+	}
+	if _, body = get(t, f.srv, "/list"); strings.Contains(body, "Heard but not seen") {
+		t.Error("a ruled out species is listed as heard")
+	}
+}
+
+type soundSetup struct {
+	emptySetup
+	view SoundView
+	on   *bool
+}
+
+func (s soundSetup) Overview() Overview     { return Overview{Sound: s.view} }
+func (s soundSetup) SetSound(on bool) error { *s.on = on; return nil }
+
+func TestTheSoundSwitch(t *testing.T) {
+	f := newFixture(t)
+	on := false
+	v := SoundView{On: true, LeftOut: 3, Cameras: []SoundCamera{
+		{Name: "Feeder", State: "listening", Windows: 120, WindowMS: 181.4},
+		{Name: "Yard", State: "no sound", Why: "this camera sends no sound"},
+		{Name: "Shed", State: "not listening", Why: "waiting for the camera's sound"}}}
+	srv := httptest.NewServer((&Server{Store: f.st, Setup: soundSetup{view: v, on: &on}}).Handler())
+	defer srv.Close()
+	_, body := get(t, srv, "/settings")
+	want(t, "settings", body, "Listen for birds", `name="listen" value="on" checked`,
+		"Feeder: listening. 120 windows of 5 seconds scored, 0 dropped, 181 ms each.", "Yard: this camera sends no sound.",
+		"Shed: not listening, waiting for the camera&#39;s sound.", "never recorded here, or rare here this month and not clear enough: 3.")
+	code, to, _ := post(t, srv, "/settings/sound", url.Values{"listen": {"on"}}, nil)
+	if code != 303 || to != "/settings?done=sound" || !on {
+		t.Errorf("on: %d %q %v", code, to, on)
+	}
+	if code, _, _ = post(t, srv, "/settings/sound", url.Values{}, map[string]string{"Origin": "http://elsewhere.example"}); code != 403 || !on {
+		t.Errorf("from another site: %d %v", code, on)
+	}
+	if code, _, _ = post(t, srv, "/settings/sound", url.Values{"listen": {"maybe"}}, nil); code != 400 || !on {
+		t.Errorf("an odd choice: %d %v", code, on)
+	}
+	if code, to, _ = post(t, srv, "/settings/sound", url.Values{}, nil); code != 303 || to != "/settings?done=nosound" || on {
+		t.Errorf("off: %d %q %v", code, to, on)
+	}
+}
+
+func TestSettingsSayWhenTheSoundFilesAreMissing(t *testing.T) {
+	got := strings.Join(soundLines(SoundView{On: true, Missing: true}), " ")
+	if got != "Not listening: the sound files are not in the models folder." {
+		t.Error(got)
+	}
+}

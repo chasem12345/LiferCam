@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>The feeder's species list</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+a{color:#2f6b4f}a:hover{color:#1f4a36}
+</style>
+</helmet>
+<div style="background: #f4f6f3; color: #1b1f1c; font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; padding-bottom: 40px">
+  <nav aria-label="Sections" style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px 28px; padding: 12px 24px; background: #ffffff; border-bottom: 1px solid #dde2dc">
+    <div style="font-size: 20px; font-weight: 700">LiferCam</div>
+    <div style="display: flex; flex-wrap: wrap; gap: 4px">
+      <a href="TodayWide.dc.html" style="min-height: 40px; display: flex; align-items: center; padding: 0 14px; border-radius: 10px; color: #1b1f1c; font-size: 15px; font-weight: 600; text-decoration: none">Today</a>
+      <a href="Check.dc.html" style="min-height: 40px; display: flex; align-items: center; gap: 8px; padding: 0 14px; border-radius: 10px; color: #1b1f1c; font-size: 15px; font-weight: 600; text-decoration: none"><span>Check</span><span style="padding: 1px 8px; border-radius: 999px; background: #2f6b4f; color: #ffffff; font-size: 12px; font-weight: 700">13</span></a>
+      <a href="FeederList.dc.html" style="min-height: 40px; display: flex; align-items: center; padding: 0 14px; border-radius: 10px; background: #e3efe7; color: #2f6b4f; font-size: 15px; font-weight: 700; text-decoration: none">Feeder list</a>
+      <a href="Settings.dc.html" style="min-height: 40px; display: flex; align-items: center; padding: 0 14px; border-radius: 10px; color: #1b1f1c; font-size: 15px; font-weight: 600; text-decoration: none">Settings</a>
+    </div>
+    <div style="margin-left: auto; display: flex; align-items: center; gap: 8px; font-size: 14px; color: #5b635d">
+      <span style="width: 8px; height: 8px; border-radius: 50%; background: #2f6b4f"></span>
+      <span>Feeder camera · watching</span>
+    </div>
+  </nav>
+
+  <div style="max-width: 1232px; margin: 0 auto; padding: 24px 24px 0; display: flex; flex-direction: column; gap: 20px">
+    <div style="display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px 24px">
+      <div style="display: flex; flex-direction: column; gap: 4px">
+        <h1 style="margin: 0; font-size: 28px; line-height: 1.2">Feeder list</h1>
+        <div style="font-size: 15px; color: #5b635d">11 species seen at this feeder since 24 Dec. 1 more is waiting for your check.</div>
+      </div>
+      <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 10px">
+        <div style="display: flex; gap: 4px; padding: 4px; border-radius: 12px; background: #e6e9e3">
+          <button style="min-height: 36px; padding: 0 12px; border: 0; border-radius: 9px; background: #ffffff; color: #1b1f1c; font: inherit; font-size: 14px; font-weight: 700">Most visits</button>
+          <button style="min-height: 36px; padding: 0 12px; border: 0; border-radius: 9px; background: transparent; color: #5b635d; font: inherit; font-size: 14px; font-weight: 600">Newest</button>
+          <button style="min-height: 36px; padding: 0 12px; border: 0; border-radius: 9px; background: transparent; color: #5b635d; font: inherit; font-size: 14px; font-weight: 600">A to Z</button>
+        </div>
+        <div style="display: flex; flex-direction: column">
+          <label for="find" style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%)">Find a species</label>
+          <input id="find" type="text" placeholder="Find a species" style="min-height: 44px; box-sizing: border-box; width: 220px; padding: 0 12px; border-radius: 10px; border: 1px solid #dde2dc; background: #ffffff; color: #1b1f1c; font: inherit; font-size: 15px">
+        </div>
+      </div>
+    </div>
+
+    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr)); gap: 14px">
+      <sc-for list="{{species}}" as="s" hint-placeholder-count="11">
+        <a href="Visit.dc.html" style="display: flex; gap: 14px; align-items: center; padding: 12px; border-radius: 14px; background: #ffffff; border: 1px solid #dde2dc; color: #1b1f1c; text-decoration: none">
+          <img src="{{s.pic}}" alt="" style="flex: none; width: 88px; height: 88px; border-radius: 10px; object-fit: cover">
+          <div style="min-width: 0; display: flex; flex-direction: column; gap: 3px">
+            <div style="font-size: 16px; font-weight: 700; line-height: 1.25">{{s.name}}</div>
+            <div style="font-size: 13px; color: #5b635d; font-style: italic">{{s.sci}}</div>
+            <div style="font-size: 14px">{{s.visits}}</div>
+            <div style="font-size: 13px; color: #5b635d">{{s.seen}}</div>
+          </div>
+        </a>
+      </sc-for>
+    </div>
+
+    <div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 16px; border-radius: 14px; background: #ffffff; border: 1px solid #dde2dc">
+      <div style="font-size: 14px; color: #5b635d">The list is built only from visits that counted. A species new to the feeder joins it after you say yes on the Check page.</div>
+      <button style="min-height: 44px; padding: 0 16px; border-radius: 12px; border: 1px solid #dde2dc; background: #ffffff; color: #1b1f1c; font: inherit; font-size: 14px; font-weight: 600">Save the list as a file</button>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":760}}'>
+class Component extends DCLogic {
+renderVals() {
+var species = [
+  { name: 'House Sparrow', sci: 'Passer domesticus', visits: '36 visits · up to 7 at once', seen: 'First seen 24 Dec · last 9:59 am', pic: '/_blob/0ea81f66f6f791c33ef3a1f270238de3' },
+  { name: 'Northern Cardinal', sci: 'Cardinalis cardinalis', visits: '34 visits · up to 5 at once', seen: 'First seen 24 Dec · last 9:59 am', pic: '/_blob/f8f37d770ec9309257c63f99190fb4e5' },
+  { name: 'American Goldfinch', sci: 'Spinus tristis', visits: '19 visits · up to 4 at once', seen: 'First seen 24 Dec · last 9:51 am', pic: '/_blob/c920a3dd310273521d382c62b62df78c' },
+  { name: 'House Finch', sci: 'Haemorhous mexicanus', visits: '17 visits · up to 5 at once', seen: 'First seen 24 Dec · last 9:52 am', pic: '/_blob/5798ad7395214335665ebf2dc3315de4' },
+  { name: 'Orange-crowned Warbler', sci: 'Leiothlypis celata', visits: '11 visits', seen: 'First seen 24 Dec · last 9:59 am', pic: '/_blob/e8c18c33b992750e824939e532230120' },
+  { name: 'Northern Flicker', sci: 'Colaptes auratus', visits: '7 visits · up to 4 at once', seen: 'First seen 24 Dec · last 8:49 am', pic: '/_blob/7841712a529f292690320a61d3518ecc' },
+  { name: 'Downy Woodpecker', sci: 'Dryobates pubescens', visits: '6 visits · up to 3 at once', seen: 'First seen 24 Dec · last 9:48 am', pic: '/_blob/77e934c075d827a74c694ed667171583' },
+  { name: 'Blue Jay', sci: 'Cyanocitta cristata', visits: '5 visits · up to 3 at once', seen: 'First seen 24 Dec · last 9:55 am', pic: '/_blob/2bcdae7f23ede6d1ff5dc4dbefbbfe76' },
+  { name: 'Pine Siskin', sci: 'Spinus pinus', visits: '4 visits · up to 4 at once', seen: 'First seen 24 Dec · last 9:48 am', pic: '/_blob/feec68361bdb56c390c897742d5c83ec' },
+  { name: 'European Starling', sci: 'Sturnus vulgaris', visits: '3 visits · up to 4 at once', seen: 'First seen 24 Dec · last 8:42 am', pic: '/_blob/2efac312f13216e96f63220c76dd2d68' },
+  { name: 'Carolina Wren', sci: 'Thryothorus ludovicianus', visits: '2 visits · up to 2 at once', seen: 'First seen 24 Dec · last 8:52 am', pic: '/_blob/98623dc682e4cac90a3ac801ab82f4fa' }
+];
+return { species: species };
+}
+}
+</script>
+</body>
+</html>

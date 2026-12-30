@@ -1,0 +1,299 @@
+package store
+
+import (
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"time"
+)
+
+// Bulk actions (bulk.go) are recorded and undone here too. Unlike the Check
+// page's answers they may replace or remove a mark, so each visit also records
+// what it had before.
+
+// An answer on the Check page changes many visits and the feeder's answers at
+// once. ApplyChange makes it and keeps a record of exactly what it changed, so
+// that UndoChange can put back those visits and answers and nothing else.
+//
+// The bulk answers only ever mark visits that had no mark, so undoing means
+// deleting the marks the answer wrote. A mark or feeder answer the owner has
+// changed since is not what the answer left, and is left alone.
+
+// ErrNoChange is returned when there is no such change to undo: it was undone
+// already, or it is too old (only the newest changesKept are kept).
+var ErrNoChange = errors.New("store: there is no such change")
+
+const changesKept = 20
+
+// The kinds of change.
+const (
+	OpNamed   = "named"   // visits the program named From, marked To ("" = not known)
+	OpWaiting = "waiting" // visits waiting under the first guess From, marked To (To == From: confirmed)
+	OpYes     = "yes"     // the feeder answer yes for From
+	OpNever   = "never"   // the feeder answer never for From, from a heard bird
+)
+
+// Op says what to do.
+type Op struct {
+	Kind  string `json:"kind"`
+	From  string `json:"from"`
+	To    string `json:"to"`
+	Never bool   `json:"never"` // also answer "never" for From
+}
+
+// Change is a change that was made and can still be undone.
+type Change struct {
+	ID     int64
+	At     time.Time
+	Op     Op
+	Visits int // how many visits it changed
+	// Skipped is how many visits a bulk "right" left as they were.
+	Skipped int
+}
+
+type markUndo struct {
+	Run     string `json:"run"`
+	ID      string `json:"id"`
+	Verdict string `json:"verdict"`
+	Species string `json:"species"`
+	AtMS    int64  `json:"at"`
+	// Before is the mark the visit had, nil for none. Gone says the change took
+	// the mark away, so Verdict and the rest are empty.
+	Before *markState `json:"before,omitempty"`
+	Gone   bool       `json:"gone,omitempty"`
+}
+
+// feederUndo is one species' answer before and after the change.
+type feederUndo struct {
+	Species   string `json:"species"`
+	HadBefore bool   `json:"hadBefore"`
+	Before    string `json:"before"`
+	BeforeMS  int64  `json:"beforeAt"`
+	HasAfter  bool   `json:"hasAfter"`
+	After     string `json:"after"`
+	AfterMS   int64  `json:"afterAt"`
+}
+
+type changeDetail struct {
+	Op      Op           `json:"op"`
+	Marks   []markUndo   `json:"marks"`
+	Feeders []feederUndo `json:"feeders"`
+	Kept    []keptUndo   `json:"kept,omitempty"`
+	Skipped int          `json:"skipped,omitempty"`
+}
+
+// appendFeeder records one species' answer before and after, when they differ.
+func appendFeeder(to []feederUndo, sp string, before, after map[string]FeederRow) []feederUndo {
+	b, had := before[sp]
+	a, has := after[sp]
+	if had == has && b == a {
+		return to
+	}
+	return append(to, feederUndo{Species: sp, HadBefore: had, Before: b.Answer, BeforeMS: ms(b.At),
+		HasAfter: has, After: a.Answer, AfterMS: ms(a.At)})
+}
+
+// keepChange files a change for undoing, forgetting the oldest.
+func keepChange(q querier, at int64, raw []byte) (int64, error) {
+	res, err := q.Exec(`INSERT INTO changes (at_ms, detail) VALUES (?,?)`, at, string(raw))
+	if err != nil {
+		return 0, err
+	}
+	id, err := res.LastInsertId()
+	if err != nil {
+		return 0, err
+	}
+	_, err = q.Exec(`DELETE FROM changes WHERE id <= ?`, id-changesKept)
+	return id, err
+}
+
+// ApplyChange makes op and records it for UndoChange.
+func (s *Store) ApplyChange(op Op) (Change, error) {
+	if !validSpecies(op.From) || (op.To != "" && !validSpecies(op.To)) {
+		return Change{}, ErrBadInput
+	}
+	switch op.Kind {
+	case OpNamed, OpWaiting:
+	case OpYes:
+		op.To = ""
+	case OpNever:
+		op.To, op.Never = "", true
+	default:
+		return Change{}, ErrBadInput
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	tx, err := s.db.Begin()
+	if err != nil {
+		return Change{}, err
+	}
+	defer tx.Rollback() //nolint:errcheck // a no-op after Commit
+	before, err := feederOf(tx)
+	if err != nil {
+		return Change{}, err
+	}
+	var refs []VisitRef
+	switch op.Kind {
+	case OpNamed:
+		refs, err = renameNamed(tx, op.From, op.To)
+	case OpWaiting:
+		refs, err = renameWaiting(tx, op.From, op.To)
+	case OpYes:
+		err = setFeeder(tx, op.From, AnswerYes)
+	}
+	if err == nil && op.Never {
+		err = setFeeder(tx, op.From, AnswerNever)
+	}
+	if err != nil {
+		return Change{}, err
+	}
+	after, err := feederOf(tx)
+	if err != nil {
+		return Change{}, err
+	}
+	d := changeDetail{Op: op}
+	for _, r := range refs {
+		var m markUndo
+		m.Run, m.ID = r.Run, r.ID
+		if err := tx.QueryRow(`SELECT verdict, species, at_ms FROM marks WHERE run=? AND visit_id=?`, r.Run, r.ID).Scan(&m.Verdict, &m.Species, &m.AtMS); err != nil {
+			return Change{}, err
+		}
+		d.Marks = append(d.Marks, m)
+	}
+	species := []string{op.From}
+	if op.To != "" && op.To != op.From {
+		species = append(species, op.To)
+	}
+	for _, sp := range species {
+		d.Feeders = appendFeeder(d.Feeders, sp, before, after)
+	}
+	raw, err := json.Marshal(d)
+	if err != nil {
+		return Change{}, err
+	}
+	at := now()
+	id, err := keepChange(tx, ms(at), raw)
+	if err != nil {
+		return Change{}, err
+	}
+	return Change{ID: id, At: at, Op: op, Visits: len(refs)}, tx.Commit()
+}
+
+// ChangeByID returns a change that can still be undone.
+func (s *Store) ChangeByID(id int64) (Change, bool, error) {
+	var at int64
+	var raw string
+	err := s.db.QueryRow(`SELECT at_ms, detail FROM changes WHERE id=?`, id).Scan(&at, &raw)
+	if errors.Is(err, sql.ErrNoRows) {
+		return Change{}, false, nil
+	}
+	if err != nil {
+		return Change{}, false, err
+	}
+	var d changeDetail
+	if err := json.Unmarshal([]byte(raw), &d); err != nil {
+		return Change{}, false, nil // a damaged record cannot be undone
+	}
+	return Change{ID: id, At: fromMS(at), Op: d.Op, Visits: len(d.Marks) + len(d.Kept), Skipped: d.Skipped}, true, nil
+}
+
+// Undone says what UndoChange did.
+type Undone struct {
+	Visits int // visits put back as they were
+	// Left is how many visits and feeder answers were not put back because the
+	// owner changed them after the answer.
+	Left int
+}
+
+// UndoChange puts back the visits and feeder answers that change id altered,
+// except those changed since, and forgets the change.
+func (s *Store) UndoChange(id int64) (Undone, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	tx, err := s.db.Begin()
+	if err != nil {
+		return Undone{}, err
+	}
+	defer tx.Rollback() //nolint:errcheck // a no-op after Commit
+	var raw string
+	err = tx.QueryRow(`SELECT detail FROM changes WHERE id=?`, id).Scan(&raw)
+	if errors.Is(err, sql.ErrNoRows) {
+		return Undone{}, ErrNoChange
+	}
+	if err != nil {
+		return Undone{}, err
+	}
+	var d changeDetail
+	if err := json.Unmarshal([]byte(raw), &d); err != nil {
+		return Undone{}, ErrNoChange
+	}
+	var u Undone
+	for _, m := range d.Marks {
+		res, err := undoMark(tx, m)
+		if err != nil {
+			return Undone{}, err
+		}
+		if n, _ := res.RowsAffected(); n > 0 {
+			u.Visits++
+		} else {
+			u.Left++
+		}
+	}
+	for _, k := range d.Kept {
+		var res sql.Result
+		if k.Added {
+			res, err = tx.Exec(`DELETE FROM kept WHERE run=? AND visit_id=? AND at_ms=?`, k.Run, k.ID, k.AtMS)
+		} else {
+			res, err = tx.Exec(`INSERT OR IGNORE INTO kept (run, visit_id, at_ms)
+				SELECT run, id, ? FROM visits WHERE run=? AND id=?`, k.AtMS, k.Run, k.ID)
+		}
+		if err != nil {
+			return Undone{}, err
+		}
+		if n, _ := res.RowsAffected(); n > 0 {
+			u.Visits++
+		} else {
+			u.Left++
+		}
+	}
+	cur, err := feederOf(tx)
+	if err != nil {
+		return Undone{}, err
+	}
+	for _, f := range d.Feeders {
+		c, has := cur[f.Species]
+		if has != f.HasAfter || (has && (c.Answer != f.After || ms(c.At) != f.AfterMS)) {
+			u.Left++
+			continue
+		}
+		if f.HadBefore {
+			_, err = tx.Exec(`INSERT INTO feeder (species, answer, at_ms) VALUES (?,?,?)
+				ON CONFLICT (species) DO UPDATE SET answer=excluded.answer, at_ms=excluded.at_ms`, f.Species, f.Before, f.BeforeMS)
+		} else {
+			_, err = tx.Exec(`DELETE FROM feeder WHERE species=?`, f.Species)
+		}
+		if err != nil {
+			return Undone{}, err
+		}
+	}
+	if _, err := tx.Exec(`DELETE FROM changes WHERE id=?`, id); err != nil {
+		return Undone{}, err
+	}
+	return u, tx.Commit()
+}
+
+// undoMark gives a visit back the mark it had, unless the mark is no longer
+// what the change left.
+func undoMark(q querier, m markUndo) (sql.Result, error) {
+	switch b := m.Before; {
+	case m.Gone && b != nil:
+		// Only when the visit is still there and has not been marked since.
+		return q.Exec(`INSERT OR IGNORE INTO marks (run, visit_id, verdict, species, at_ms)
+			SELECT run, id, ?, ?, ? FROM visits WHERE run=? AND id=?`, b.Verdict, b.Species, b.AtMS, m.Run, m.ID)
+	case b != nil:
+		return q.Exec(`UPDATE marks SET verdict=?, species=?, at_ms=? WHERE run=? AND visit_id=? AND verdict=? AND species=? AND at_ms=?`,
+			b.Verdict, b.Species, b.AtMS, m.Run, m.ID, m.Verdict, m.Species, m.AtMS)
+	}
+	return q.Exec(`DELETE FROM marks WHERE run=? AND visit_id=? AND verdict=? AND species=? AND at_ms=?`,
+		m.Run, m.ID, m.Verdict, m.Species, m.AtMS)
+}
