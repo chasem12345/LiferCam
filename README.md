@@ -289,6 +289,14 @@ was a single brief sighting of a blurred bird, guessed at 0.50 to 0.91, and
 every right one was seen clearly within the hour. The rule gave the same 11
 species from the small stream and from the 4K stream.
 
+Until you say yes to a species on Check, a live run names it only from a
+probability of 0.90 (`unconfirmedMin`), on every sighting and not only the
+first. Weaker guesses stay "could be". Why: one clear sighting used to open
+the way for a run of weak guesses. Of the 139 visits corrected on Check on
+29 Dec 2026, the guess was under 0.90 for 132; the same bar would also have
+left 16% of the other named visits unnamed. A yes counts at once.
+`"unconfirmedMin": -1` turns this off; a replay leaves it off.
+
 A live run starts with the species that cleared the bar in earlier live runs at
 that camera (`store.Regulars`). A replay starts from nothing, so the same file
 always gives the same answer. `"firstMin": -1` turns the rule off.

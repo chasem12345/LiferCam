@@ -385,6 +385,38 @@ func TestABirdNeverRecordedHereWaitsForAYes(t *testing.T) {
 	}
 }
 
+func TestASpeciesWithoutAYesNeedsAClearGuessEveryTime(t *testing.T) {
+	// Green (guessed at 0.6) cleared the first-sighting bar on an earlier day,
+	// so it is a regular, but the owner has not said yes to it: each of its
+	// sightings stays unnamed. Red (0.95) has no yes either and is named.
+	// Blue (0.9) is confirmed.
+	confirmed := func(id string) bool { return id == "blue" }
+	sink, _, cam := play(t, 600, []bird{
+		{from: 0, to: 49, x: 50, y: 100, size: 60, rgb: green},
+		{from: 200, to: 249, x: 50, y: 100, size: 60, rgb: red},
+		{from: 400, to: 449, x: 50, y: 100, size: 60, rgb: blue},
+	}, Options{Regulars: []string{"green"}, Confirmed: confirmed})
+	if got := species(sink); len(got) != 3 || got[0] != "" || got[1] != "red" || got[2] != "blue" {
+		t.Fatalf("named %q, want [\"\" red blue]", got)
+	}
+	if s := cam.Status(); s.Held != 1 {
+		t.Errorf("held %d, want 1", s.Held)
+	}
+	// Once the owner says yes to green, it is named from NameMin again.
+	sink, _, _ = play(t, 100, []bird{{from: 0, to: 49, x: 50, y: 100, size: 60, rgb: green}},
+		Options{Regulars: []string{"green"}, Confirmed: func(id string) bool { return id == "green" }})
+	if got := species(sink); len(got) != 1 || got[0] != "green" {
+		t.Errorf("confirmed green was named %q", got)
+	}
+	// Turned off, or with no Confirmed (a replay), the old rules apply.
+	for _, o := range []Options{{Regulars: []string{"green"}, Confirmed: confirmed, UnconfirmedMin: -1}, {Regulars: []string{"green"}}} {
+		sink, _, _ = play(t, 100, []bird{{from: 0, to: 49, x: 50, y: 100, size: 60, rgb: green}}, o)
+		if got := species(sink); len(got) != 1 || got[0] != "green" {
+			t.Errorf("with %+v green was named %q", o.UnconfirmedMin, got)
+		}
+	}
+}
+
 func TestTheFirstSightingRuleCanBeTurnedOff(t *testing.T) {
 	sink, _, _ := play(t, 300, []bird{
 		{from: 0, to: 49, x: 50, y: 100, size: 60, rgb: green},

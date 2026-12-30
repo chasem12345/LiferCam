@@ -99,6 +99,16 @@ type Options struct {
 	// Regulars are species that cleared that bar at this camera before this
 	// run.
 	Regulars []string
+	// Confirmed says whether the owner has said yes to a species on Check.
+	// When it is set, a species without that yes is named only from
+	// UnconfirmedMin (0.90), on every sighting, not only the first: one lucky
+	// clear sighting must not open the way for a run of weak guesses. The
+	// owner's corrections on 29 Dec 2026 were such guesses (median p 0.65).
+	// A sighting under the bar stays unnamed and shows as "could be". A
+	// negative UnconfirmedMin turns the rule off; without Confirmed (a replay)
+	// it does not apply.
+	Confirmed      func(id string) bool
+	UnconfirmedMin float64
 	// Outside, when set, reports that a species has never been recorded where
 	// the camera is (its state). A bird whose first guess is such a species is
 	// not named by the box, however sure the namer is and whatever was named
@@ -163,6 +173,9 @@ func (o Options) fixed() Options {
 	}
 	if o.FirstFor <= 0 {
 		o.FirstFor = 2 * time.Second
+	}
+	if o.UnconfirmedMin == 0 {
+		o.UnconfirmedMin = 0.90
 	}
 	if o.OutsideNote == "" {
 		o.OutsideNote = "never recorded here"
@@ -743,9 +756,13 @@ func settle(shots []core.Shot) {
 	sort.SliceStable(shots, func(a, b int) bool { return shots[a].Quality > shots[b].Quality })
 }
 
-// mayName says whether a sighting that reached NameMin gets its name: its
+// mayName says whether a sighting that reached NameMin gets its name: a
+// species the owner has not said yes to must reach UnconfirmedMin; then its
 // species is a regular here, or this sighting is clear enough to make it one.
 func (c *Camera) mayName(best core.Candidate, seen time.Duration) bool {
+	if c.o.Confirmed != nil && c.o.UnconfirmedMin > 0 && best.P < c.o.UnconfirmedMin && !c.o.Confirmed(best.ID) {
+		return false
+	}
 	if c.o.FirstMin < 0 || c.regulars[best.ID] {
 		return true
 	}

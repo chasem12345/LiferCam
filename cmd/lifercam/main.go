@@ -670,6 +670,20 @@ func run() error {
 			po.Regulars = regs
 			log.Info("species seen clearly here before", "camera", src.name, "species", len(regs))
 		}
+		// A live run names a species without the owner's yes only from a clear
+		// guess (UnconfirmedMin). The answer is read when the bird is named, so a
+		// yes given on the page counts at once. A replay leaves the rule off.
+		if mode == "live" {
+			po.UnconfirmedMin = cfg.UnconfirmedMin
+			po.Confirmed = func(id string) bool {
+				rows, err := st.Feeder()
+				if err != nil {
+					log.Warn("the feeder answers could not be read; the bird is treated as confirmed", "error", err)
+					return true
+				}
+				return rows[id].Answer == store.AnswerYes
+			}
+		}
 		return po, nil
 	}
 

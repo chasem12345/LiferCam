@@ -93,6 +93,10 @@ type Config struct {
 	// unnamed. A negative FirstMin turns the rule off.
 	FirstMin     float64 `json:"firstMin"`
 	FirstSeconds float64 `json:"firstSeconds"`
+	// UnconfirmedMin: a species the owner has not said yes to on Check is
+	// named only from this probability, on every sighting (default 0.90). A
+	// negative value turns the rule off.
+	UnconfirmedMin float64 `json:"unconfirmedMin,omitempty"`
 
 	// KeepPictureDays is how many days a picture is kept when it is not a
 	// visit's best one; 0 (when the file leaves it out) keeps everything. A new
