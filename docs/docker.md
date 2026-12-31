@@ -230,8 +230,118 @@ more, the oldest go first. You can also keep clips for a number of days
 little over in between. Kept clips, and those of each species' first and newest
 visit, are never removed, but they count towards the room. If they alone take
 more than the limit, every other clip is cleared and the log says so. A clip that is cleared cannot be brought back; its
-visit and pictures stay. Clips are in `data/media` beside the pictures, and the
-Settings page shows how much room they use.
+visit and pictures stay. Clips are in `data/media` beside the pictures, unless
+you give them a folder of their own (below), and the Settings page shows how
+much room they use.
+
+## Keeping clips on another drive or a network share
+
+Video clips are the large files. They can go to a folder of their own, on
+another drive or on a NAS, while the database, the pictures and the sounds of
+heard birds stay in `/data`.
+
+First give the container the folder, at a path such as `/clips`, in one of the
+ways below. Then run `docker compose up -d`, open **Settings**, **Keeping**,
+type `/clips` under **Folder for clips** and save. LiferCam checks that the
+folder is there and can be written. (The same setting is `clipFolder` in
+`lifercam.json`, or `-clip-folder` on the command line; with the flag the page
+cannot change it.) The folder must be writable by the user in `.env`.
+
+### A folder on another drive (bind mount)
+
+Mount the drive on the machine first, make a folder on it, then add one line in
+your `compose.yaml`:
+
+```yaml
+services:
+  lifercam:
+    volumes:
+      # keep the lines that are there, and add:
+      - "/mnt/bigdrive/lifercam-clips:/clips"
+```
+
+Docker makes a host folder that is missing when it is written this way, so
+check that the drive is mounted before starting. A drive mounted (or mounted
+again) while the container is running is not seen inside it, because Docker's
+default for this is `rprivate`
+(<https://docs.docker.com/engine/storage/bind-mounts/>): run
+`docker compose restart lifercam` after plugging it back in.
+
+### An NFS share
+
+Docker can mount the share itself, as a named volume of the `local` driver:
+
+```yaml
+services:
+  lifercam:
+    volumes:
+      # keep the lines that are there, and add:
+      - "clips:/clips"
+
+volumes:
+  clips:
+    driver_opts:
+      type: "nfs"
+      o: "addr=10.0.0.10,nolock,soft,rw"
+      device: ":/export/lifercam-clips"
+```
+
+Docker's page: "The `type`, `o`, and `device` keys are passed through to the
+local driver." (<https://docs.docker.com/reference/compose-file/volumes/>).
+About `soft`: by default (`hard`) "NFS requests are retried indefinitely", so a
+server that is down leaves the program waiting for it. With `soft` the request
+fails after a few tries and LiferCam saves the clip in `/data` instead. The
+trade-off, from the same page: "A so-called "soft" timeout can cause silent
+data corruption in certain cases"; NFS over TCP or a higher `retrans` lessens
+the risk (<https://man7.org/linux/man-pages/man5/nfs.5.html>). For clips,
+`soft` is the better choice; leave it out if a clip that may on rare occasions
+be damaged matters more to you than a program that keeps working.
+
+### An SMB (CIFS, Windows) share
+
+```yaml
+volumes:
+  clips:
+    driver_opts:
+      type: "cifs"
+      device: "//nas.example/lifercam-clips"
+      o: "addr=nas.example,username=lifercam,password=CHANGE-ME,uid=1000,gid=1000"
+```
+
+with the same `- "clips:/clips"` line under the service. `uid` and `gid` are
+the numbers in `.env`, so that the program may write. The `addr` option is
+needed when the share is named by a host name
+(<https://docs.docker.com/engine/storage/volumes/>: "The `addr` option is
+required if you specify a hostname instead of an IP.").
+
+**The password in the Compose file can be read by anyone who can read that
+file**, and by anyone who may run `docker volume inspect` on the machine. Give
+LiferCam an account of its own that can reach only this share, and keep
+`compose.yaml` private.
+
+A share that Docker mounts must be reachable when the container starts: if it
+is not, the container does not start and `docker compose up` shows "failed to
+mount local volume" with the reason. Once LiferCam is running, a share that
+goes away is handled as below.
+
+### When the drive or share is away
+
+- A new clip is saved in `/data/media` with the pictures instead, and the log
+  says so once. A folder that does not answer at all is given a minute first. It stays there. New clips go to the folder again when it is
+  back.
+- Clips already in the folder do not play until it is back. They are not
+  cleared and do not count towards the room clips may use meanwhile, and a
+  visit that has one cannot be deleted.
+- LiferCam puts a small file, `.lifercam-clips`, in the folder. It tells the
+  folder apart from the empty one left behind when a drive is not mounted.
+  Leave it there. If the clips are gone for good (a dead drive), make an empty
+  folder at the same path with an empty file of that name in it, and they are
+  treated as deleted.
+
+Changing the folder later moves nothing: each clip is remembered where it was
+saved, so keep the old folder mounted as long as you want those clips. The
+size limit counts the clips in every folder together. Back the folder up too if
+the clips matter to you.
 
 ## Not there yet
 

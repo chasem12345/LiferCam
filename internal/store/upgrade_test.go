@@ -124,6 +124,15 @@ func TestAnOlderDatabaseKeepsEveryRowAndReadsTheSameAfterAnUpdate(t *testing.T) 
 					t.Errorf("%s: clip %q %d", v.ID, v.ClipFile, v.ClipBytes)
 				}
 			}
+			// A clip saved before there was a clip folder is with the pictures.
+			for _, v := range visits {
+				if v.ClipFile == "" {
+					continue
+				}
+				if where, ok, err := s.ClipPlace(v.ClipFile); err != nil || !ok || where != "" {
+					t.Errorf("%s: its clip is in %q, %v %v", v.ID, where, ok, err)
+				}
+			}
 			if !slices.Equal(ids, []string{"v-wren", "v-unknown", "v-card"}) {
 				t.Fatalf("the day's visits: %v", ids)
 			}

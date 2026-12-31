@@ -39,26 +39,26 @@ func (crawlSetup) Form(name, token string) (CameraForm, error) {
 	}
 	return f, nil
 }
-func (crawlSetup) Test(context.Context, CameraInput) string  { return "t1" }
-func (crawlSetup) Save(CameraInput) (string, bool)           { return "t1", false }
-func (crawlSetup) Still(string) ([]byte, bool)               { return []byte("jpeg"), true }
-func (crawlSetup) Remove(string) error                       { return nil }
-func (crawlSetup) SetPlace(string, string) error             { return nil }
-func (crawlSetup) SetNaming(float64, float64) error          { return nil }
-func (crawlSetup) SetKeeping(int, int) error                 { return nil }
-func (crawlSetup) SetClips(bool, float64, int) error         { return nil }
-func (crawlSetup) SetSound(bool) error                       { return nil }
-func (crawlSetup) SetSoundModel(string) error                { return nil }
-func (crawlSetup) SetSpeciesInfo(bool) error                 { return nil }
-func (crawlSetup) SetHomeAssistant(HomeAssistantInput) error { return nil }
-func (crawlSetup) TestAlert(context.Context) error           { return nil }
-func (crawlSetup) CameraAreas(string) []core.Area            { return nil }
-func (crawlSetup) SetAreas(string, []core.Area) error        { return nil }
-func (crawlSetup) CameraWindows(string) []core.Window        { return nil }
-func (crawlSetup) SetWindows(string, []core.Window) error    { return nil }
-func (crawlSetup) SetLocation(string, string) error          { return nil }
-func (crawlSetup) SetLogLevel(string) error                  { return nil }
-func (crawlSetup) Whereabouts() Whereabouts                  { return Whereabouts{Country: "US", State: "US-OK"} }
+func (crawlSetup) Test(context.Context, CameraInput) string   { return "t1" }
+func (crawlSetup) Save(CameraInput) (string, bool)            { return "t1", false }
+func (crawlSetup) Still(string) ([]byte, bool)                { return []byte("jpeg"), true }
+func (crawlSetup) Remove(string) error                        { return nil }
+func (crawlSetup) SetPlace(string, string) error              { return nil }
+func (crawlSetup) SetNaming(float64, float64) error           { return nil }
+func (crawlSetup) SetKeeping(int, int) error                  { return nil }
+func (crawlSetup) SetClips(bool, float64, int, *string) error { return nil }
+func (crawlSetup) SetSound(bool) error                        { return nil }
+func (crawlSetup) SetSoundModel(string) error                 { return nil }
+func (crawlSetup) SetSpeciesInfo(bool) error                  { return nil }
+func (crawlSetup) SetHomeAssistant(HomeAssistantInput) error  { return nil }
+func (crawlSetup) TestAlert(context.Context) error            { return nil }
+func (crawlSetup) CameraAreas(string) []core.Area             { return nil }
+func (crawlSetup) SetAreas(string, []core.Area) error         { return nil }
+func (crawlSetup) CameraWindows(string) []core.Window         { return nil }
+func (crawlSetup) SetWindows(string, []core.Window) error     { return nil }
+func (crawlSetup) SetLocation(string, string) error           { return nil }
+func (crawlSetup) SetLogLevel(string) error                   { return nil }
+func (crawlSetup) Whereabouts() Whereabouts                   { return Whereabouts{Country: "US", State: "US-OK"} }
 func (crawlSetup) TestHomeAssistant(context.Context, HomeAssistantInput) (string, string, error) {
 	return "Connected.", "tok", nil
 }

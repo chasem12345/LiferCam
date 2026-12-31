@@ -71,6 +71,9 @@ type statusRoom struct {
 	SoundBytes    *int64 `json:"soundBytes,omitempty"`
 	DatabaseBytes int64  `json:"databaseBytes"`
 	FreeBytes     *int64 `json:"freeBytes,omitempty"`
+	// ClipFreeBytes is the room left in the clip folder, when one is set and
+	// can be reached.
+	ClipFreeBytes *int64 `json:"clipFreeBytes,omitempty"`
 	// Limits are the owner's; nil in a copy with no Settings page.
 	Limits *statusLimits `json:"limits,omitempty"`
 }
@@ -134,6 +137,11 @@ func (s *Server) status(w http.ResponseWriter, r *http.Request) {
 		}
 		if free, ok := s.Pictures.Free(); ok {
 			out.Room.FreeBytes = &free
+		}
+	}
+	if dir := s.Store.ClipFolder(); dir != "" {
+		if free, there := s.clipDisk.look(dir); there && free != nil {
+			out.Room.ClipFreeBytes = free
 		}
 	}
 	w.Header().Set("Content-Type", "application/json")

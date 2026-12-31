@@ -796,7 +796,7 @@ func TestANumberOfDaysForBirdsNotNamedThatCannotBeUsedIsRefused(t *testing.T) {
 
 func TestTheClipSettingsAreSavedWithoutRestartingCameras(t *testing.T) {
 	r := newRig(t)
-	if err := r.s.SetClips(true, 50, 7); err != nil {
+	if err := r.s.SetClips(true, 50, 7, nil); err != nil {
 		t.Fatal(err)
 	}
 	c, err := config.Load(r.path, false)
@@ -811,7 +811,7 @@ func TestTheClipSettingsAreSavedWithoutRestartingCameras(t *testing.T) {
 		gb   float64
 		days int
 	}{{0, 0}, {2001, 0}, {math.NaN(), 0}, {20, -1}, {20, config.MaxKeepClipDays + 1}} {
-		if err := r.s.SetClips(false, bad.gb, bad.days); err == nil {
+		if err := r.s.SetClips(false, bad.gb, bad.days, nil); err == nil {
 			t.Errorf("%v was accepted", bad)
 		}
 	}

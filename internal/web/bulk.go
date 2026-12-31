@@ -102,6 +102,8 @@ func (s *Server) deleteVisits(w http.ResponseWriter, r *http.Request, refs []sto
 			s.refuse(w, r, plural(no.Open, "of these visits is", "of these visits are")+" still going on, so nothing was deleted. Delete once the bird has left.")
 		case errors.Is(err, store.ErrNoVisit):
 			s.refuse(w, r, "One of those visits is not there any more, so nothing was deleted. Reload the day and tick again.")
+		case errors.Is(err, store.ErrClipFolder):
+			s.refuse(w, r, "The folder a clip is in cannot be reached, so nothing was deleted. Mount the drive or share and try again.")
 		default:
 			s.storeFail(w, r, err)
 		}

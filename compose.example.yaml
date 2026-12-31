@@ -32,6 +32,12 @@ services:
       - "${LIFERCAM_DATA_DIR:-./data}:/data"
       # The model files, copied here once. Never written to.
       - "${LIFERCAM_MODELS_DIR:-./models}:/models:ro"
+      # Optional: video clips in a folder of their own, on another drive or a
+      # share. Then set "Folder for clips" to /clips on the Settings page. See
+      # "Keeping clips on another drive or a network share" in docs/docker.md.
+      # - "/mnt/bigdrive/lifercam-clips:/clips"
+      # or, for the share below:
+      # - "clips:/clips"
     # Optional: keep the few minutes of the large stream in memory instead of
     # on the disk (about 1 MB a second is written otherwise). Uncomment both
     # lines; the size must hold about five minutes of the camera's large stream.
@@ -45,3 +51,12 @@ services:
       options:
         max-size: "10m"
         max-file: "3"
+
+# Optional: a network share for clips, mounted by Docker. An SMB password
+# written here can be read by anyone who can read this file (docs/docker.md).
+# volumes:
+#   clips:
+#     driver_opts:
+#       type: "nfs"
+#       o: "addr=10.0.0.10,nolock,soft,rw"
+#       device: ":/export/lifercam-clips"

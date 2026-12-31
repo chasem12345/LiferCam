@@ -109,6 +109,12 @@ var settingsTmpl = mk("settings", whereTmpl+head+`
     <div class="dim">When clips need more, the oldest go first. Kept clips are not cleared, but they count.</div>
     <label for="clipdays">Keep clips for</label>
     <select id="clipdays" name="clipdays">{{range .ClipDays}}<option value="{{.Value}}"{{if .On}} selected{{end}}>{{.Text}}</option>{{end}}</select>
+    <label for="clipfolder">Folder for clips (leave empty to keep them with the pictures)</label>
+    {{if .ClipFolderFixed}}<input id="clipfolder" type="text" value="{{.ClipFolder}}" disabled>
+    <div class="dim">The folder was chosen when the program was started (<code>-clip-folder</code>).</div>
+    {{else}}<input id="clipfolder" type="text" name="folder" value="{{.ClipFolder}}" autocapitalize="none" spellcheck="false">
+    <div class="dim">The folder must already exist and be mounted on this machine (in Docker, in the container). Clips saved before stay where they are.</div>{{end}}
+    {{if .ClipFolderAway}}<div class="dim">LiferCam cannot reach that folder now. New clips are kept with the pictures until it can.</div>{{end}}
     <button>Save clips</button>
   </form>
   {{if .ClipSpace}}<p>{{.ClipSpace}}</p>{{end}}

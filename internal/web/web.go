@@ -83,6 +83,8 @@ type Server struct {
 	// Live is behind the Live page; nil when this copy watches no camera.
 	Live Live
 
+	clipDisk clipDisk // clipdisk.go
+
 	// About is the text and photos kept about each species; nil shows none.
 	About *about.Library
 	// Months says how often a species is recorded in the owner's region, month
@@ -141,7 +143,7 @@ func (s *Server) Handler() http.Handler {
 	s.heardRoutes(mux)
 	s.summaryRoutes(mux)
 	s.labelRoutes(mux)
-	media := http.StripPrefix("/media/", http.FileServer(http.Dir(s.Store.MediaDir())))
+	media := s.media()
 	mux.HandleFunc("GET /media/", func(w http.ResponseWriter, r *http.Request) {
 		// Said here: not every system's list of file types has it.
 		if strings.HasSuffix(r.URL.Path, ".mp4") {
@@ -153,6 +155,40 @@ func (s *Server) Handler() http.Handler {
 		return onlyProxy(s.Proxy, mux)
 	}
 	return onlyOwnHosts(allowedHosts(s.Hosts), mux)
+}
+
+// media serves the picture folder, and the clips that are in a clip folder.
+func (s *Server) media() http.Handler {
+	local := http.StripPrefix("/media/", http.FileServer(http.Dir(s.Store.MediaDir())))
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		rel := strings.TrimPrefix(r.URL.Path, "/media/")
+		if !strings.HasSuffix(rel, ".mp4") {
+			local.ServeHTTP(w, r)
+			return
+		}
+		where, ok, err := s.Store.ClipPlace(rel)
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		if !ok || where == "" {
+			local.ServeHTTP(w, r)
+			return
+		}
+		// A folder that is away is a missing file like any other.
+		f, err := s.Store.OpenAwayClip(where, rel)
+		if err != nil {
+			http.NotFound(w, r)
+			return
+		}
+		defer f.Close()
+		st, err := f.Stat()
+		if err != nil || st.IsDir() {
+			http.NotFound(w, r)
+			return
+		}
+		http.ServeContent(w, r, st.Name(), st.ModTime(), f)
+	})
 }
 
 // ---- names ----

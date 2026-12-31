@@ -28,6 +28,7 @@ latitude and longitude. It does hold the names you gave your cameras.
     "soundBytes": 41000000,
     "databaseBytes": 9800000,
     "freeBytes": 210000000000,
+    "clipFreeBytes": 1800000000000,
     "limits": {"clipAndSoundBytes": 20000000000, "clipDays": 0, "pictureDays": 30, "unnamedPictureDays": 0}
   },
   "homeAssistant": {"connected": true, "since": "2026-12-25T06:00:04-06:00"},
@@ -47,7 +48,7 @@ latitude and longitude. It does hold the names you gave your cameras.
 | `cameras` | Each camera in the settings. `state` is `connected`, `connecting`, `not connected` or `not watched`. `picturesPerSecond` is what has been arriving lately. `framesDropped` and `reconnects` count since the program started. `lastPicture` is left out when there has been none. |
 | `listening` | `on` is the setting. `working` is true when at least one camera is being listened to. `problem` says in words why not. |
 | `today` | Today by the feeder's clock. `visits` and `species` count visits that count for a species, as Home Assistant's "today" sensors do. |
-| `room` | Bytes used and free. `pictureBytes` is measured now and then, so it can be up to about 10 minutes old, and is left out until the first measurement. `clipBytes` and `soundBytes` share one limit, `clipAndSoundBytes`. A limit of 0 days means no limit by age. |
+| `room` | Bytes used and free. `pictureBytes` is measured now and then, so it can be up to about 10 minutes old, and is left out until the first measurement. `clipBytes` and `soundBytes` share one limit, `clipAndSoundBytes`. A limit of 0 days means no limit by age. `freeBytes` is the room left on the pictures' disk; `clipFreeBytes` that of the folder for clips, there only when one is set and can be reached. |
 | `homeAssistant` | There only when Home Assistant is turned on. |
 | `run`, `status`, `health` | Each camera's detailed figures, for finding a fault. Their contents may change between versions. |
 

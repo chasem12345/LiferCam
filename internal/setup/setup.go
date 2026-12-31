@@ -15,6 +15,7 @@ import (
 	"io/fs"
 	"log/slog"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -94,6 +95,14 @@ type HomeAssistant interface {
 	TestAlert(ctx context.Context) error
 }
 
+// ClipStore is where clips are saved: what store.Store is.
+type ClipStore interface {
+	// SetClipFolder sets where new clips go, "" for the data folder.
+	SetClipFolder(dir string)
+	// CheckClipFolder says in a plain sentence why dir will not do.
+	CheckClipFolder(dir string) error
+}
+
 // Options are what New needs.
 type Options struct {
 	// Path is the settings file the program was started with.
@@ -107,6 +116,11 @@ type Options struct {
 	HomeAssistant HomeAssistant
 	// Sound is the listening for birds; nil in a box that does not listen.
 	Sound Sound
+	// ClipStore is told the clip folder; may be nil.
+	ClipStore ClipStore
+	// ClipFolderFlag is the folder of -clip-folder, which holds in place of
+	// the setting; "" when the program was started without it.
+	ClipFolderFlag string
 	// SpeciesInfo is what fetches about the birds; may be nil.
 	SpeciesInfo SpeciesInfo
 	// Only, when set, is the one camera this copy watches (-camera).
@@ -176,6 +190,9 @@ func (s *Setup) use(c *config.Config) {
 	s.cfg = *c
 	s.mu.Unlock()
 	s.naming.Store(&naming{c.NameMin, c.VisitGapSeconds})
+	if s.o.ClipStore != nil {
+		s.o.ClipStore.SetClipFolder(s.clipFolder(c))
+	}
 	if s.o.LogLevel != nil {
 		s.o.LogLevel.Set(config.SlogLevel(c.LogLevel))
 	}
@@ -336,9 +353,19 @@ func (s *Setup) Clips() (on bool, maxGB float64, days int) {
 	return s.cfg.Clips, s.cfg.ClipMaxGB, s.cfg.KeepClipDays
 }
 
-// SetClips saves the clip settings. The cameras are not started again; the
-// copy of each large stream is, by itself, when clips are turned on or off.
-func (s *Setup) SetClips(on bool, maxGB float64, days int) error {
+// clipFolder is the clip folder in force under the settings c.
+func (s *Setup) clipFolder(c *config.Config) string {
+	if s.o.ClipFolderFlag != "" {
+		return s.o.ClipFolderFlag
+	}
+	return c.ClipFolder
+}
+
+// SetClips saves the clip settings. folder is the folder for clips, "" for the
+// data folder, or nil to leave it as it is; a new one must be there and be
+// writable. The cameras are not started again; the copy of each large stream
+// is, by itself, when clips are turned on or off.
+func (s *Setup) SetClips(on bool, maxGB float64, days int, folder *string) error {
 	// Written this way round, "not a number" is refused too.
 	if !(maxGB >= config.MinClipMaxGB && maxGB <= config.MaxClipMaxGB) {
 		return errors.New("That is not an amount of room LiferCam can use.")
@@ -348,15 +375,37 @@ func (s *Setup) SetClips(on bool, maxGB float64, days int) error {
 	}
 	s.writer.Lock()
 	defer s.writer.Unlock()
+	dir := ""
+	if s.o.ClipFolderFlag != "" {
+		folder = nil // the command line has the say
+	}
+	if folder != nil {
+		if dir = strings.TrimSpace(*folder); dir != "" {
+			dir = filepath.Clean(config.Expand(dir))
+			if !filepath.IsAbs(dir) {
+				return errors.New("Write the folder's whole path, starting with /.")
+			}
+			// One that is in use and away must not stop the other settings
+			// from being saved.
+			if dir != s.current().ClipFolder && s.o.ClipStore != nil {
+				if err := s.o.ClipStore.CheckClipFolder(dir); err != nil {
+					return err
+				}
+			}
+		}
+	}
 	c, err := s.change(func(c *config.Config) error {
 		c.Clips, c.ClipMaxGB, c.KeepClipDays = on, maxGB, days
+		if folder != nil {
+			c.ClipFolder = dir
+		}
 		return nil
 	})
 	if err != nil {
 		return err
 	}
 	s.use(c)
-	s.o.Log.Info("the clip settings were saved", "clips", on, "clipMaxGB", maxGB, "keepClipDays", days)
+	s.o.Log.Info("the clip settings were saved", "clips", on, "clipMaxGB", maxGB, "keepClipDays", days, "clipFolder", s.clipFolder(c))
 	return nil
 }
 

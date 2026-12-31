@@ -54,7 +54,7 @@ type clipSetup struct {
 func (c clipSetup) Overview() Overview {
 	return Overview{Clips: *c.on, ClipMaxGB: *c.maxGB, ClipDays: *c.days}
 }
-func (c clipSetup) SetClips(on bool, maxGB float64, days int) error {
+func (c clipSetup) SetClips(on bool, maxGB float64, days int, _ *string) error {
 	*c.on, *c.maxGB, *c.days = on, maxGB, days
 	return nil
 }

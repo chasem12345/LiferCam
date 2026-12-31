@@ -116,6 +116,10 @@ type Config struct {
 	Clips        bool    `json:"clips"`
 	ClipMaxGB    float64 `json:"clipMaxGB"`
 	KeepClipDays int     `json:"keepClipDays"`
+	// ClipFolder is where new clips are saved: a whole path to a folder that
+	// is already there, such as a mounted drive or share; "" keeps them in the
+	// data folder with the pictures.
+	ClipFolder string `json:"clipFolder,omitempty"`
 
 	// LogLevel is how much the program writes in its log: "info" (the default),
 	// "debug" or "warn" (log.go).
@@ -231,6 +235,9 @@ func (c *Config) Defaults() {
 	if c.ClipMaxGB == 0 {
 		c.ClipMaxGB = DefaultClipMaxGB
 	}
+	if c.ClipFolder != "" {
+		c.ClipFolder = filepath.Clean(Expand(c.ClipFolder))
+	}
 	if c.LogLevel = strings.ToLower(strings.TrimSpace(c.LogLevel)); c.LogLevel == "" {
 		c.LogLevel = LogInfo
 	}
@@ -280,6 +287,8 @@ func Load(path string, missingOK bool) (*Config, error) {
 		return nil, fmt.Errorf("the settings file %s: keepUnnamedDays must be from 0 to %d", path, MaxKeepUnnamedDays)
 	case c.ClipMaxGB < MinClipMaxGB || c.ClipMaxGB > MaxClipMaxGB:
 		return nil, fmt.Errorf("the settings file %s: clipMaxGB must be from %d to %d", path, MinClipMaxGB, MaxClipMaxGB)
+	case c.ClipFolder != "" && !filepath.IsAbs(c.ClipFolder):
+		return nil, fmt.Errorf("the settings file %s: clipFolder must be a whole path, starting with /", path)
 	case c.KeepClipDays < 0 || c.KeepClipDays > MaxKeepClipDays:
 		return nil, fmt.Errorf("the settings file %s: keepClipDays must be from 0 to %d", path, MaxKeepClipDays)
 	case !ValidLogLevel(c.LogLevel):

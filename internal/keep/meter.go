@@ -96,6 +96,9 @@ func (m *Meter) Forget() {
 	m.at = time.Time{}
 }
 
+// FreeAt is how many bytes are free on the disk of the folder dir.
+func FreeAt(dir string) (int64, bool) { return free(dir) }
+
 // Free is how many bytes are free on the folder's disk; ok is false where that
 // cannot be asked.
 func (m *Meter) Free() (int64, bool) { return free(m.dir) }

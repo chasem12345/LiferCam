@@ -286,6 +286,12 @@ func (s *Store) removeEmptyFolders(root *os.Root, folders []string) {
 	// SaveTrack makes a folder and then writes into it: not in between.
 	s.folders.Lock()
 	defer s.folders.Unlock()
+	removeEmptyFolders(root, folders)
+}
+
+// removeEmptyFolders is the same for any folder clips are kept in; the caller
+// holds the lock of those who write there.
+func removeEmptyFolders(root *os.Root, folders []string) {
 	for _, dir := range folders {
 		for ; dir != "." && picturePath(dir); dir = path.Dir(dir) {
 			name := filepath.FromSlash(dir)

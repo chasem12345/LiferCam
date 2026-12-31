@@ -14,6 +14,7 @@ import (
 	"errors"
 	"fmt"
 	"image/jpeg"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"strings"
@@ -34,6 +35,14 @@ type Store struct {
 	// folders is held by those writing pictures, and alone by whoever removes
 	// empty picture folders.
 	folders sync.RWMutex
+	// clipFolders is the same for the clip folders (clipfolder.go).
+	clipFolders sync.RWMutex
+
+	clipMu     sync.Mutex // guards what follows
+	clipFolder string     // where new clips go, "" for the media folder
+	down       map[string]bool
+	stuck      map[string]bool // folders that have not answered (clipfolder.go)
+	log        *slog.Logger
 }
 
 const schema = `
@@ -457,7 +466,8 @@ type VisitRow struct {
 	Closed                   bool
 	BestFile                 string
 	Tracks                   int
-	// ClipFile is the visit's video clip in the picture folder, "" for none,
+	// ClipFile is the visit's video clip in the picture folder or in the clip
+	// folder (clipfolder.go), "" for none,
 	// and ClipBytes its size.
 	ClipFile  string
 	ClipBytes int64

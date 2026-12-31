@@ -119,6 +119,12 @@ The models and the names file must already be in place.
   limit by age). See "Video clips" below. Saving these does not start the
   cameras again; turning clips on or off restarts only the copy of each large
   stream, to add or leave out the sound.
+- **Folder for clips:** another drive or a mounted network share for video
+  clips (`clipFolder`, a whole path, or the `-clip-folder` flag; empty keeps
+  them in the data folder). The folder must already exist. While it cannot be
+  used, new clips are kept with the pictures
+  ([docs/docker.md](docs/docker.md), "Keeping clips on another drive or a
+  network share").
 
 Each save takes effect at once: the cameras it touches are started again. A
 password is never sent back to the browser, and a kept password is only used
@@ -379,7 +385,8 @@ other sound (G.711, for one) cannot go into an MP4 file by copying, and the
 clip is silent. AAC sound has its timestamps spaced evenly, since the ring
 stamps packets as they arrive.
 
-The clip is an MP4 beside the visit's pictures and the visit page plays it. An
+The clip is an MP4 beside the visit's pictures (or in the folder for clips,
+when one is set) and the visit page plays it. An
 HEVC (H.265) camera's clips do not play in every browser; the page says so and
 offers the file to save. A replay makes no clips, and a camera with one stream
 makes none. When more clips wait than can be cut, or a cut fails, the visit

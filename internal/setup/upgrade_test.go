@@ -95,7 +95,7 @@ func TestSavingFromThePageKeepsAnOlderFilesValues(t *testing.T) {
 	r := writeOld(t, firstSettings)
 	for _, save := range []func() error{
 		func() error { return r.s.SetKeeping(30, 7) },
-		func() error { return r.s.SetClips(true, 50, 14) },
+		func() error { return r.s.SetClips(true, 50, 14, nil) },
 		func() error { return r.s.SetSound(false) },
 		func() error { return r.s.SetSpeciesInfo(false) },
 		func() error { return r.s.SetLogLevel(config.LogDebug) },

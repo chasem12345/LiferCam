@@ -38,6 +38,8 @@ type doomed struct {
 	ref    VisitRef
 	camera string
 	files  []string
+	// The clip, when it is in a clip folder (clipfolder.go).
+	away, where string
 }
 
 // deletable reads the visits and says why they cannot all be deleted: one is
@@ -48,10 +50,10 @@ func (s *Store) deletable(refs []VisitRef, activeRun string) ([]doomed, error) {
 	var no NoDeleteError
 	for _, r := range refs {
 		d := doomed{ref: r}
-		var best, clip string
+		var best, clip, where string
 		var closed, kept bool
-		err := s.db.QueryRow(`SELECT v.camera, v.closed, v.best_file, v.clip_file, `+keptForGood+` FROM visits v WHERE v.run=? AND v.id=?`,
-			r.Run, r.ID).Scan(&d.camera, &closed, &best, &clip, &kept)
+		err := s.db.QueryRow(`SELECT v.camera, v.closed, v.best_file, v.clip_file, v.clip_where, `+keptForGood+` FROM visits v WHERE v.run=? AND v.id=?`,
+			r.Run, r.ID).Scan(&d.camera, &closed, &best, &clip, &where, &kept)
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, ErrNoVisit
 		}
@@ -63,6 +65,9 @@ func (s *Store) deletable(refs []VisitRef, activeRun string) ([]doomed, error) {
 		}
 		if !closed && activeRun != "" && r.Run == activeRun {
 			no.Open++
+		}
+		if where != "" && clip != "" {
+			d.away, d.where, clip = clip, where, ""
 		}
 		for _, f := range []string{best, clip} {
 			if f != "" {
@@ -91,7 +96,8 @@ func (s *Store) CanDelete(refs []VisitRef, activeRun string) (int, error) {
 // go. The files are removed before the rows: if one cannot be removed, every
 // row stays and deleting again finishes the job, so no picture is ever left on
 // the disk with nothing that knows about it. A path that leads out of the
-// picture folder stops the whole action before anything is removed.
+// picture folder stops the whole action before anything is removed, and so
+// does a clip folder that is away (ErrClipFolder).
 func (s *Store) DeleteVisits(refs []VisitRef, activeRun string) (Deleted, error) {
 	refs, err := unique(refs)
 	if err != nil {
@@ -103,12 +109,14 @@ func (s *Store) DeleteVisits(refs []VisitRef, activeRun string) (Deleted, error)
 		return Deleted{}, fmt.Errorf("the picture folder cannot be opened: %w", err)
 	}
 	defer root.Close()
-	out, folders, err := s.deleteLocked(root, refs, activeRun)
+	away := &clipRemover{s: s, roots: map[string]*os.Root{}, folders: map[string][]string{}}
+	defer away.close()
+	out, folders, err := s.deleteLocked(root, away, refs, activeRun)
 	s.removeEmptyFolders(root, folders)
 	return out, err
 }
 
-func (s *Store) deleteLocked(root *os.Root, refs []VisitRef, activeRun string) (out Deleted, folders []string, err error) {
+func (s *Store) deleteLocked(root *os.Root, away *clipRemover, refs []VisitRef, activeRun string) (out Deleted, folders []string, err error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	gone, err := s.deletable(refs, activeRun)
@@ -145,8 +153,25 @@ func (s *Store) deleteLocked(root *os.Root, refs []VisitRef, activeRun string) (
 				return out, nil, errOutside
 			}
 		}
+		if d.away != "" {
+			if !picturePath(d.away) {
+				return out, nil, errOutside
+			}
+			if away.root(d.where) == nil {
+				return out, nil, ErrClipFolder
+			}
+		}
 	}
 	for _, d := range gone {
+		if d.away != "" {
+			if _, err := removePicture(away.root(d.where), d.away); err != nil {
+				return out, folders, fmt.Errorf("a clip could not be deleted, so the visits stay: %w", err)
+			}
+			out.Files++
+			if dir := path.Dir(d.away); !slices.Contains(away.folders[d.where], dir) {
+				away.folders[d.where] = append(away.folders[d.where], dir)
+			}
+		}
 		for _, f := range d.files {
 			if _, err := removePicture(root, f); err != nil {
 				return out, folders, fmt.Errorf("a picture could not be deleted, so the visits stay: %w", err)

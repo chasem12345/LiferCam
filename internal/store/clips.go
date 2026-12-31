@@ -1,7 +1,8 @@
 package store
 
 // Video clips of visits: where each one is, and clearing them. A visit keeps
-// its clip's path (in the picture folder, with forward slashes) and size. The
+// its clip's path (with forward slashes), which folder that is in
+// (clipfolder.go) and its size. The
 // recordings of heard birds (sound.go) are cleared here too, by the same age
 // and in the same room.
 
@@ -26,6 +27,7 @@ import (
 var addedColumns = []struct{ table, name, kind string }{
 	{"visits", "clip_file", "TEXT NOT NULL DEFAULT ''"},
 	{"visits", "clip_bytes", "INTEGER NOT NULL DEFAULT 0"},
+	{"visits", "clip_where", "TEXT NOT NULL DEFAULT ''"}, // clipfolder.go
 	// Sounds of heard birds (sound.go).
 	{"heard", "sound_file", "TEXT NOT NULL DEFAULT ''"},
 	{"heard", "sound_bytes", "INTEGER NOT NULL DEFAULT 0"},
@@ -55,12 +57,15 @@ func addColumns(db *sql.DB) error {
 			}
 		}
 	}
-	return nil
+	// Not in the schema: the column may only just have been added.
+	_, err := db.Exec(`CREATE INDEX IF NOT EXISTS visits_clip ON visits (clip_file)`)
+	return err
 }
 
-// SaveClip moves the clip file at src into the picture folder and records it
-// for the visit, returning its path there. ErrNoVisit means there is no such
-// visit (src is then left where it is).
+// SaveClip moves the clip file at src into the clip folder, or into the
+// picture folder when none is set or it cannot be used, and records it for the
+// visit, returning its path there. ErrNoVisit means there is no such visit
+// (src is then left where it is).
 func (s *Store) SaveClip(run, visitID, src string) (string, error) {
 	var camera string
 	err := s.db.QueryRow(`SELECT camera FROM visits WHERE run=? AND id=?`, run, visitID).Scan(&camera)
@@ -71,20 +76,34 @@ func (s *Store) SaveClip(run, visitID, src string) (string, error) {
 		return "", err
 	}
 	rel := path.Join(FolderName(run), FolderName(camera), "clip-"+FolderName(visitID)+".mp4")
-	size, err := s.takeFile(src, filepath.Join(s.MediaDir(), filepath.FromSlash(rel)))
-	if err != nil {
+	if _, err := os.Stat(src); err != nil {
 		return "", fmt.Errorf("the clip could not be kept: %w", err)
+	}
+	var size int64
+	where := s.ClipFolder()
+	if where != "" {
+		if size, err = s.putClip(where, rel, src); err != nil {
+			s.folderDown(where, err)
+			where = ""
+		} else {
+			s.folderUp(where)
+		}
+	}
+	if where == "" {
+		if size, err = s.takeFile(src, filepath.Join(s.MediaDir(), filepath.FromSlash(rel))); err != nil {
+			return "", fmt.Errorf("the clip could not be kept: %w", err)
+		}
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	res, err := s.db.Exec(`UPDATE visits SET clip_file=?, clip_bytes=? WHERE run=? AND id=?`, rel, size, run, visitID)
+	res, err := s.db.Exec(`UPDATE visits SET clip_file=?, clip_where=?, clip_bytes=? WHERE run=? AND id=?`, rel, where, size, run, visitID)
 	if err == nil {
 		if n, _ := res.RowsAffected(); n == 0 {
 			err = ErrNoVisit
 		}
 	}
 	if err != nil {
-		os.Remove(filepath.Join(s.MediaDir(), filepath.FromSlash(rel)))
+		os.Remove(filepath.Join(s.clipDir(where), filepath.FromSlash(rel)))
 		return "", err
 	}
 	return rel, nil
@@ -106,6 +125,16 @@ func (s *Store) takeFile(src, dst string) (int64, error) {
 	if os.Rename(src, dst) == nil {
 		return st.Size(), nil
 	}
+	return copyFile(src, dst)
+}
+
+// copyFile copies src to dst, which is never there half written, and returns
+// its size.
+func copyFile(src, dst string) (int64, error) {
+	st, err := os.Stat(src)
+	if err != nil {
+		return 0, err
+	}
 	in, err := os.Open(src)
 	if err != nil {
 		return 0, err
@@ -117,6 +146,10 @@ func (s *Store) takeFile(src, dst string) (int64, error) {
 		return 0, err
 	}
 	_, err = io.Copy(out, in)
+	// A network share may only say at the end that the bytes did not arrive.
+	if err == nil {
+		err = out.Sync()
+	}
 	if cerr := out.Close(); err == nil {
 		err = cerr
 	}
@@ -158,8 +191,9 @@ type ClearedClips struct {
 type clip struct {
 	run, id, file     string
 	bytes, start, end int64
-	heard             int64 // the row of a heard bird's recording, 0 for a video
-	keep              bool  // a recording that is its species' first or newest: never removed
+	where             string // the folder file is in, "" for the picture folder
+	heard             int64  // the row of a heard bird's recording, 0 for a video
+	keep              bool   // a recording that is its species' first or newest: never removed
 }
 
 // clipRef is the visit of a video clip. A recording has none, and gets a name
@@ -175,7 +209,7 @@ func clipRef(c clip) VisitRef {
 const clipBatch = 100
 
 func (s *Store) clipsWhere(where string, args ...any) ([]clip, error) {
-	rows, err := s.db.Query(`SELECT v.run, v.id, v.clip_file, v.clip_bytes, v.start_ms, v.end_ms FROM visits v
+	rows, err := s.db.Query(`SELECT v.run, v.id, v.clip_file, v.clip_where, v.clip_bytes, v.start_ms, v.end_ms FROM visits v
 		WHERE v.clip_file<>'' AND v.run IN `+liveRuns+` AND `+where+` ORDER BY v.start_ms, v.run, v.id`, args...)
 	if err != nil {
 		return nil, err
@@ -183,7 +217,7 @@ func (s *Store) clipsWhere(where string, args ...any) ([]clip, error) {
 	var clips []clip
 	for rows.Next() {
 		var c clip
-		if err := rows.Scan(&c.run, &c.id, &c.file, &c.bytes, &c.start, &c.end); err != nil {
+		if err := rows.Scan(&c.run, &c.id, &c.file, &c.where, &c.bytes, &c.start, &c.end); err != nil {
 			rows.Close()
 			return nil, err
 		}
@@ -193,11 +227,12 @@ func (s *Store) clipsWhere(where string, args ...any) ([]clip, error) {
 }
 
 // clipRemover deletes clips and remembers what could not be deleted and which
-// folders to tidy.
+// folders to tidy. It works in the picture folder and in any clip folder a
+// clip is in.
 type clipRemover struct {
 	s       *Store
-	root    *os.Root
-	folders []string
+	roots   map[string]*os.Root // by clip_where; nil for a folder that is away
+	folders map[string][]string
 	left    int
 	why     error
 }
@@ -207,12 +242,48 @@ func (s *Store) clipRemover() (*clipRemover, error) {
 	if err != nil {
 		return nil, fmt.Errorf("the picture folder cannot be opened: %w", err)
 	}
-	return &clipRemover{s: s, root: root}, nil
+	return &clipRemover{s: s, roots: map[string]*os.Root{"": root}, folders: map[string][]string{}}, nil
+}
+
+// root is the folder of a clip_where, nil when it cannot be reached.
+func (r *clipRemover) root(where string) *os.Root {
+	root, seen := r.roots[where]
+	if seen {
+		return root
+	}
+	err := r.s.answer(where, clipLookWait, func() error { return ClipFolderThere(where) })
+	if err == nil {
+		root, err = os.OpenRoot(where)
+	}
+	if err != nil {
+		r.s.folderDown(where, err)
+		root = nil
+	}
+	r.roots[where] = root
+	return root
+}
+
+// reachable leaves out the clips whose folder is away: they can be neither
+// cleared nor, for now, counted against the room.
+func (r *clipRemover) reachable(clips []clip) []clip {
+	return slices.DeleteFunc(clips, func(c clip) bool { return r.root(c.where) == nil })
 }
 
 func (r *clipRemover) close() {
-	r.s.removeEmptyFolders(r.root, r.folders)
-	r.root.Close()
+	for where, root := range r.roots {
+		if root == nil {
+			continue
+		}
+		if where == "" {
+			r.s.removeEmptyFolders(root, r.folders[where])
+		} else if r.s.clipFolders.TryLock() {
+			// Not waited for: a clip stuck on its way to a dead share holds it,
+			// and an empty folder does no harm.
+			removeEmptyFolders(root, r.folders[where])
+			r.s.clipFolders.Unlock()
+		}
+		root.Close()
+	}
 }
 
 func (r *clipRemover) err() error {
@@ -233,8 +304,20 @@ func (r *clipRemover) remove(c clip) (bool, error) {
 		r.left, r.why = r.left+1, errors.New("a clip's path does not name a clip")
 		return false, nil
 	}
+	root := r.root(c.where)
+	// Asked again: a folder that has gone since would read as "already
+	// deleted", and the clip would be forgotten while it is still on the drive.
+	if root != nil && c.where != "" {
+		if _, err := root.Lstat(ClipMark); err != nil {
+			root = nil
+		}
+	}
+	if root == nil {
+		r.left, r.why = r.left+1, ErrClipFolder
+		return false, nil
+	}
 	for _, f := range files {
-		if _, err := removePicture(r.root, f); err != nil {
+		if _, err := removePicture(root, f); err != nil {
 			r.left, r.why = r.left+1, err
 			return false, nil
 		}
@@ -243,13 +326,13 @@ func (r *clipRemover) remove(c clip) (bool, error) {
 	if c.heard != 0 {
 		_, err = r.s.db.Exec(`UPDATE heard SET sound_file='', sound_bytes=0 WHERE rowid=?`, c.heard)
 	} else {
-		_, err = r.s.db.Exec(`UPDATE visits SET clip_file='', clip_bytes=0 WHERE run=? AND id=?`, c.run, c.id)
+		_, err = r.s.db.Exec(`UPDATE visits SET clip_file='', clip_where='', clip_bytes=0 WHERE run=? AND id=?`, c.run, c.id)
 	}
 	if err != nil {
 		return false, err
 	}
-	if dir := path.Dir(c.file); !slices.Contains(r.folders, dir) {
-		r.folders = append(r.folders, dir)
+	if dir := path.Dir(c.file); !slices.Contains(r.folders[c.where], dir) {
+		r.folders[c.where] = append(r.folders[c.where], dir)
 	}
 	return true, nil
 }
@@ -262,8 +345,10 @@ func (r *clipRemover) remove(c clip) (bool, error) {
 // and newest recording of each heard species, are never deleted, though they
 // count towards the room. The visit and its pictures, and
 // the row of a heard bird, stay. It never touches a replay's files or a path that leads out of the
-// picture folder; a clip that cannot be deleted is left as it is and the error
-// says how many were.
+// picture folder or a clip folder; a clip that cannot be deleted is left as it
+// is and the error says how many were. The clips of a clip folder that is away
+// wait until it is back: they are not counted, so that no other clip goes in
+// their place.
 func (s *Store) ClearClips(ctx context.Context, before time.Time, maxBytes int64) (ClearedClips, error) {
 	var total ClearedClips
 	r, err := s.clipRemover()
@@ -280,7 +365,7 @@ func (s *Store) ClearClips(ctx context.Context, before time.Time, maxBytes int64
 		return total, err
 	}
 	// Oldest first, the two kinds together.
-	clips = append(clips, sounds...)
+	clips = r.reachable(append(clips, sounds...))
 	slices.SortStableFunc(clips, func(a, b clip) int { return cmp.Compare(a.start, b.start) })
 	var used int64
 	var old []clip
@@ -368,7 +453,7 @@ func (s *Store) clearUnnamedClips(ctx context.Context, before time.Time) (n int,
 	if err != nil {
 		return 0, 0, err
 	}
-	for chunk := range slices.Chunk(clips, clipBatch) {
+	for chunk := range slices.Chunk(r.reachable(clips), clipBatch) {
 		if err := ctx.Err(); err != nil {
 			return n, bytes, err
 		}

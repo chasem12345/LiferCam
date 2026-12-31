@@ -350,6 +350,7 @@ func run() error {
 		listenAt   = flag.String("listen", "", "address of the local page (default from the settings, 127.0.0.1:8090)")
 		noWeb      = flag.Bool("no-web", false, "do not serve the page")
 		dataDir    = flag.String("data", "", "folder for the database and pictures (default from the settings, ~/lifercam/data)")
+		clipFolder = flag.String("clip-folder", "", "folder for video clips, a whole path to a folder that is there (default from the settings; empty keeps them in the data folder)")
 		modelsDir  = flag.String("models", "", "folder with the model files, the names file and the place pack (default from the settings, ~/lifercam/models)")
 		soundModel = flag.String("sound-model", "", "the model that names birds heard: perch or birdnet3 (default from the settings, perch)")
 		findModel  = flag.String("finder-model", "", "bench: a bird finder .onnx file to use in place of the one in the models folder")
@@ -395,6 +396,15 @@ func run() error {
 	if *dataDir != "" {
 		cfg.Data = config.Expand(*dataDir)
 	}
+	// The flag, unlike the setting, holds for as long as the program runs.
+	flagFolder := ""
+	if *clipFolder != "" {
+		flagFolder = filepath.Clean(config.Expand(*clipFolder))
+		if !filepath.IsAbs(flagFolder) {
+			return fmt.Errorf("-clip-folder must be a whole path, starting with /, not %q", *clipFolder)
+		}
+		cfg.ClipFolder = flagFolder
+	}
 	if *modelsDir != "" {
 		// A box that keeps everything it is given in one folder (the Docker
 		// image's /models): the place pack and the names file are looked for there
@@ -429,6 +439,8 @@ func run() error {
 		return err
 	}
 	defer st.Close()
+	st.SetLog(log)
+	st.SetClipFolder(cfg.ClipFolder)
 	names, err := birdid.ReadNames(cfg.Names)
 	if err != nil {
 		return err
@@ -828,7 +840,7 @@ func run() error {
 		figures = func() { logFigures(log, bx.Health()) }
 		// The Settings page changes the cameras, the place and the naming.
 		sup = setup.New(setup.Options{Path: *cfgPath, Config: &fromFile, Box: bx, Place: wh, Sound: soundLink{ears, spec}, Only: *camName, Log: log,
-			HomeAssistant: hassLink{hass}, SpeciesInfo: info, LogLevel: &level})
+			HomeAssistant: hassLink{hass}, SpeciesInfo: info, LogLevel: &level, ClipStore: st, ClipFolderFlag: flagFolder})
 		naming, srv.Setup = sup.Naming, sup
 		areas = sup.CameraAreas
 		keepDays, keepUnnamed = sup.KeepPictureDays, sup.KeepUnnamedDays

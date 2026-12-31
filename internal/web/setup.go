@@ -38,8 +38,9 @@ type Setup interface {
 	// (0: the same as other pictures).
 	SetKeeping(days, unnamed int) error
 	// SetClips sets whether a video clip of each visit is saved, the most
-	// gigabytes clips may take and the days they are kept (0: no limit).
-	SetClips(on bool, maxGB float64, days int) error
+	// gigabytes clips may take, the days they are kept (0: no limit) and the
+	// folder for them ("" the data folder, nil to leave it).
+	SetClips(on bool, maxGB float64, days int, folder *string) error
 	// SetHomeAssistant saves the Home Assistant settings; they apply at once.
 	SetHomeAssistant(in HomeAssistantInput) error
 	// TestHomeAssistant tries to connect with what was typed and says in plain
@@ -144,7 +145,11 @@ type Overview struct {
 	Clips     bool
 	ClipMaxGB float64
 	ClipDays  int
-	Sound     SoundView
+	// ClipFolder is where new clips go, "" for the data folder. Fixed says the
+	// program was started with it, so the page cannot change it.
+	ClipFolder      string
+	ClipFolderFixed bool
+	Sound           SoundView
 
 	HomeAssistant HomeAssistantView
 
@@ -326,15 +331,19 @@ type settingsData struct {
 	ClipRoom  []option
 	ClipDays  []option
 	ClipSpace string
-	SoundOn   bool
-	Sound     []string // the status lines under the switch
-	Models    []option // the models sound can be named with
-	Box       []row
-	Behind    []string
-	HA        haForm
-	AboutOn   bool // text and photos about a species are fetched
-	Where     whereView
-	Log       []option // how much to write in the log
+	// The folder for clips, whether it is fixed, and whether it can be used.
+	ClipFolder      string
+	ClipFolderFixed bool
+	ClipFolderAway  bool
+	SoundOn         bool
+	Sound           []string // the status lines under the switch
+	Models          []option // the models sound can be named with
+	Box             []row
+	Behind          []string
+	HA              haForm
+	AboutOn         bool // text and photos about a species are fetched
+	Where           whereView
+	Log             []option // how much to write in the log
 }
 
 type row struct{ Name, Value string }
@@ -398,6 +407,11 @@ func (s *Server) fillSettings(d *settingsData, done string) {
 	d.Log = logChoices(o.LogLevel)
 	d.Where = s.whereView()
 	d.ClipsOn = o.Clips
+	d.ClipFolder, d.ClipFolderFixed = o.ClipFolder, o.ClipFolderFixed
+	if o.ClipFolder != "" {
+		_, there := s.clipDisk.look(o.ClipFolder)
+		d.ClipFolderAway = !there
+	}
 	d.ClipRoom = choices(o.ClipMaxGB, []float64{5, 10, 20, 50, 100, 200}, func(v float64) string { return strconv.FormatFloat(v, 'f', -1, 64) + " GB" })
 	d.ClipDays = choices(float64(o.ClipDays), []float64{0, 3, 7, 14, 30, 90}, clipDaysText)
 	if used, err := s.Store.ClipBytes(); err == nil {
@@ -658,7 +672,12 @@ func (s *Server) setClips(w http.ResponseWriter, r *http.Request) {
 		s.refuse(w, r, "That is not a choice LiferCam knows.")
 		return
 	}
-	if err := s.Setup.SetClips(on == "on", maxGB, days); err != nil {
+	// A form without the field (the folder is fixed) leaves it alone.
+	var folder *string
+	if v, ok := r.PostForm["folder"]; ok {
+		folder = &v[0]
+	}
+	if err := s.Setup.SetClips(on == "on", maxGB, days, folder); err != nil {
 		s.refuse(w, r, err.Error())
 		return
 	}

@@ -31,7 +31,8 @@ func (s *Setup) Overview() web.Overview {
 	}
 	out := web.Overview{Only: only, Naming: web.NamingView{NameMin: c.NameMin, VisitGapSeconds: c.VisitGapSeconds},
 		HomeAssistant: s.homeAssistantView(c.MQTT),
-		KeepDays:      c.KeepPictureDays, KeepUnnamedDays: c.KeepUnnamedDays, Clips: c.Clips, ClipMaxGB: c.ClipMaxGB, ClipDays: c.KeepClipDays}
+		KeepDays:      c.KeepPictureDays, KeepUnnamedDays: c.KeepUnnamedDays, Clips: c.Clips, ClipMaxGB: c.ClipMaxGB, ClipDays: c.KeepClipDays,
+		ClipFolder: s.clipFolder(c), ClipFolderFixed: s.o.ClipFolderFlag != ""}
 	for _, cam := range c.Cameras {
 		card := web.CameraCard{Name: cam.Name, State: web.CameraNotWatched, HasLarge: cam.LargeURL != "", FPS: cam.FPS, Windows: cam.Boxes()}
 		if h, ok := health[cam.Name]; ok {
