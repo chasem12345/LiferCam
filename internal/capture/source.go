@@ -21,6 +21,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"lifercam/internal/child"
 	"lifercam/internal/core"
 )
 
@@ -594,6 +595,7 @@ func (s *Source) runOnce(ctx context.Context, g geom, run soundRun) error {
 		}
 	}
 	cmd := exec.Command(s.o.FFmpeg, s.o.args(g, run.ask)...)
+	child.Tie(cmd)
 	cmd.ExtraFiles = []*os.File{fullW, detW}
 	if run.ask {
 		cmd.ExtraFiles = append(cmd.ExtraFiles, soundW)

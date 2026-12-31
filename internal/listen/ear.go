@@ -12,6 +12,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"lifercam/internal/child"
 	"lifercam/internal/sound"
 )
 
@@ -388,6 +389,7 @@ func (s *ffmpegStream) Wait() error {
 func ffmpegOpener(ffmpeg string) func(context.Context, Camera) (Stream, error) {
 	return func(ctx context.Context, cam Camera) (Stream, error) {
 		cmd := exec.CommandContext(ctx, ffmpeg, ffmpegArgs(cam)...)
+		child.Tie(cmd)
 		cmd.Cancel = func() error { return cmd.Process.Signal(os.Interrupt) }
 		cmd.WaitDelay = 3 * time.Second
 		said := &tail{}

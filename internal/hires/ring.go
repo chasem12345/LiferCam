@@ -16,6 +16,7 @@ import (
 	"sync"
 	"time"
 
+	"lifercam/internal/child"
 	"lifercam/internal/core"
 )
 
@@ -222,6 +223,7 @@ func (r *Ring) supervise(ctx context.Context) {
 		started := time.Now()
 		var errText bytes.Buffer
 		cmd := exec.CommandContext(ctx, r.o.FFmpeg, args...)
+		child.Tie(cmd)
 		cmd.Stderr = &errText
 		cmd.Cancel = func() error { return cmd.Process.Signal(os.Interrupt) }
 		cmd.WaitDelay = 3 * time.Second

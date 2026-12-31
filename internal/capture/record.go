@@ -11,6 +11,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"lifercam/internal/child"
 )
 
 // RecordOptions says which camera to copy to disk and where.
@@ -102,6 +104,7 @@ func Record(ctx context.Context, o RecordOptions) error {
 		defer cancel()
 	}
 	cmd := exec.CommandContext(rctx, o.FFmpeg, o.recordArgs()...)
+	child.Tie(cmd)
 	cmd.Cancel = func() error {
 		if err := cmd.Process.Signal(os.Interrupt); err != nil {
 			return cmd.Process.Kill() // no interrupts on this system

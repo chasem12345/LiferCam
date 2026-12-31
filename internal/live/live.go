@@ -27,6 +27,7 @@ import (
 	"sync"
 	"time"
 
+	"lifercam/internal/child"
 	"lifercam/internal/config"
 	"lifercam/internal/store"
 )
@@ -495,6 +496,7 @@ func parseKinds(out string) (k kinds) {
 // ffmpeg runs one copy until it ends or ctx does.
 func (h *Hub) ffmpeg(ctx context.Context, args []string) error {
 	cmd := exec.CommandContext(ctx, h.o.FFmpeg, args...)
+	child.Tie(cmd)
 	errText := &tail{}
 	cmd.Stderr = errText
 	cmd.Cancel = func() error {
