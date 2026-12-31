@@ -680,6 +680,22 @@ func TestTheFinderRestsWhenAMovingPictureHasHeldNothingForAWhile(t *testing.T) {
 	}
 }
 
+func TestBoxesTooSmallToKeepDoNotKeepTheFinderAwake(t *testing.T) {
+	// At night the finder may return a speck on every run (a light, a leaf).
+	// The speck is under MinSide and thrown away, so it must not count as a
+	// bird found: the finder still rests after QuietAfter.
+	speck := bird{from: 0, to: 80 * fps, x: 300, y: 200, size: 8, rgb: red, still: true}
+	sink, runs := restless(t, 80*fps, []bird{speck}, Options{})
+	for s := 25; s < 79; s++ {
+		if runs[s] > 2 {
+			t.Fatalf("second %d: the finder ran %d times, want it resting (a speck is not a bird)", s, runs[s])
+		}
+	}
+	if len(sink.tracks) != 0 {
+		t.Errorf("%d sightings from a speck, want none", len(sink.tracks))
+	}
+}
+
 func TestTheRestCanBeTurnedOff(t *testing.T) {
 	_, runs := restless(t, 40*fps, nil, Options{QuietAfter: -1})
 	if runs[35] != fps {

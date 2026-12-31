@@ -458,15 +458,16 @@ loop:
 			for k, i := range wanted {
 				v, st := f.View(i), &views[i]
 				st.lastFind = f.Time
-				if len(boxes[k]) > 0 {
-					st.lastFound = f.Time
-				}
 				for _, d := range boxes[k] {
 					raw := v.InFrame(d.Box)
 					b, inside := clip(raw, f.W, f.H)
 					if !inside || max(b.W(), b.H()) < o.MinSide {
 						continue
 					}
+					// Only a box that is kept counts as a bird found: a speck
+					// the finder returns on every run at night must not stop
+					// it resting.
+					st.lastFound = f.Time
 					found = append(found, seen{
 						Detection: core.Detection{Box: b, Score: d.Score}, view: i,
 						cut: f.Views() > 1 && cutByWindow(raw, windowOf(v, f.W, f.H), f.W, f.H, edgeSlack/v.Scale),
