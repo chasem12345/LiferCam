@@ -357,7 +357,7 @@ func run() error {
 		findKind   = flag.String("finder-kind", birdid.FinderYOLOX, "bench: what kind the -finder-model file is: yolox or yolo26")
 		namesFile  = flag.String("names", "", "the bird names file (default from the settings; with -models, the bird_names file in that folder when there is one)")
 		hostNames  = flag.String("hosts", "", "more names the page may be opened by, comma separated (next to the settings' hosts)")
-		ingress    = flag.String("ingress", "", "the address of the proxy that signs people in (Home Assistant's ingress): only it may open the page, under the path it names")
+		proxyFrom  = flag.String("proxy-from", "", "the IP address of the Home Assistant machine, for its LiferCam Proxy app: requests from it may show the page under a path (default from the settings; others are answered as always)")
 		healthOnly = flag.Bool("health", false, "ask the running program's page on this machine whether it answers (with -listen when it is not 127.0.0.1:8090), and stop: for Docker's health check")
 	)
 	flag.Parse()
@@ -420,6 +420,16 @@ func run() error {
 			}
 		}
 	}
+	// The flag, unlike the setting, holds for as long as the program runs.
+	flagProxy := ""
+	if *proxyFrom != "" {
+		a, err := config.ParseProxyFrom(*proxyFrom)
+		if err != nil {
+			return fmt.Errorf("-proxy-from must be one IP address, not %q", *proxyFrom)
+		}
+		flagProxy = a.String()
+		cfg.ProxyFrom = flagProxy
+	}
 	if *soundModel != "" {
 		if !config.ValidSoundModel(*soundModel) {
 			return fmt.Errorf("-sound-model must be perch or birdnet3, not %q", *soundModel)
@@ -455,11 +465,9 @@ func run() error {
 	}
 	srv := &web.Server{Store: st, Names: book, CouldBeMin: cfg.CouldBeMin, NameMin: cfg.NameMin, Hosts: cfg.Hosts,
 		Version: version, Build: build(), Started: started}
-	if *ingress != "" {
-		if srv.Proxy, err = netip.ParseAddr(*ingress); err != nil {
-			return fmt.Errorf("-ingress must be an IP address, not %q", *ingress)
-		}
-	}
+	// A live run replaces this with the setting as Settings has it.
+	fixedProxy, _ := config.ParseProxyFrom(cfg.ProxyFrom)
+	srv.ProxyFrom = func() netip.Addr { return fixedProxy }
 	info := newAbout(cfg, isReplay, log)
 	defer info.Close()
 	srv.About = info
@@ -840,8 +848,8 @@ func run() error {
 		figures = func() { logFigures(log, bx.Health()) }
 		// The Settings page changes the cameras, the place and the naming.
 		sup = setup.New(setup.Options{Path: *cfgPath, Config: &fromFile, Box: bx, Place: wh, Sound: soundLink{ears, spec}, Only: *camName, Log: log,
-			HomeAssistant: hassLink{hass}, SpeciesInfo: info, LogLevel: &level, ClipStore: st, ClipFolderFlag: flagFolder})
-		naming, srv.Setup = sup.Naming, sup
+			HomeAssistant: hassLink{hass}, SpeciesInfo: info, LogLevel: &level, ClipStore: st, ClipFolderFlag: flagFolder, ProxyFromFlag: flagProxy})
+		naming, srv.Setup, srv.ProxyFrom = sup.Naming, sup, sup.ProxyFrom
 		areas = sup.CameraAreas
 		keepDays, keepUnnamed = sup.KeepPictureDays, sup.KeepUnnamedDays
 		keepClips = func() (float64, int) {

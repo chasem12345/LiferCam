@@ -17,7 +17,10 @@ type HomeAssistantInput struct {
 	Port                    int
 	User, Password          string // Password "" keeps the one held
 	Prefix, PageURL         string
-	Token                   string // the test this form came from, "" for none
+	// ProxyFrom is the Home Assistant machine's address; nil leaves it alone (the
+	// form had no such field: -proxy-from holds it).
+	ProxyFrom *string
+	Token     string // the test this form came from, "" for none
 }
 
 // HomeAssistantView is the settings in force and how the link is doing.
@@ -28,9 +31,13 @@ type HomeAssistantView struct {
 	User            string
 	HasPassword     bool
 	Prefix, PageURL string
-	Connected       bool
-	Since           time.Time
-	Problem         string
+	// ProxyFrom is the trusted proxy's address; Fixed says the program was
+	// started with it, so the page cannot change it.
+	ProxyFrom      string
+	ProxyFromFixed bool
+	Connected      bool
+	Since          time.Time
+	Problem        string
 }
 
 // haForm is the section as the page fills it.
@@ -38,12 +45,15 @@ type haForm struct {
 	On, TLS, HasPassword bool
 	Host, Port, User     string
 	Prefix, PageURL      string
+	ProxyFrom            string
+	ProxyFromFixed       bool
 	Line, Result, Token  string
 }
 
 func (s *Server) haForm(v HomeAssistantView) haForm {
 	f := haForm{On: v.On, TLS: v.TLS, HasPassword: v.HasPassword, Host: v.Host, Port: "1883",
-		User: v.User, Prefix: v.Prefix, PageURL: v.PageURL}
+		User: v.User, Prefix: v.Prefix, PageURL: v.PageURL,
+		ProxyFrom: v.ProxyFrom, ProxyFromFixed: v.ProxyFromFixed}
 	if v.Port > 0 {
 		f.Port = strconv.Itoa(v.Port)
 	}
@@ -72,6 +82,11 @@ func (s *Server) haInput(w http.ResponseWriter, r *http.Request) (in HomeAssista
 		User:           r.PostFormValue("user"), Password: r.PostFormValue("password"),
 		Prefix: strings.TrimSpace(r.PostFormValue("prefix")), PageURL: strings.TrimSpace(r.PostFormValue("pageurl")),
 		Token: r.PostFormValue("token"),
+	}
+	// PostFormValue above has read the form.
+	if v, there := r.PostForm["proxyfrom"]; there {
+		typed := strings.TrimSpace(v[0])
+		in.ProxyFrom = &typed
 	}
 	if len(in.Token) > tokenMax {
 		in.Token = ""
@@ -125,6 +140,9 @@ func (s *Server) testHomeAssistant(w http.ResponseWriter, r *http.Request) {
 	s.fillSettings(&d, "")
 	d.HA.On, d.HA.TLS, d.HA.Host, d.HA.User = in.On, in.TLS, in.Host, in.User
 	d.HA.Prefix, d.HA.PageURL, d.HA.Result, d.HA.Token = in.Prefix, in.PageURL, line, token
+	if in.ProxyFrom != nil {
+		d.HA.ProxyFrom = *in.ProxyFrom
+	}
 	if in.Port > 0 {
 		d.HA.Port = strconv.Itoa(in.Port)
 	}

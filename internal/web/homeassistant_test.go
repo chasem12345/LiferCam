@@ -83,6 +83,27 @@ func TestTheHomeAssistantSettingsAreShownSavedAndTested(t *testing.T) {
 		t.Error("the password came back to the browser")
 	}
 
+	// The Home Assistant machine's address: handed on only when the form has the
+	// box, and greyed out when -proxy-from holds it.
+	if saved[0].ProxyFrom != nil {
+		t.Errorf("a form with no proxy box handed on %q", *saved[0].ProxyFrom)
+	}
+	withProxy := haForm1()
+	withProxy.Set("proxyfrom", " 192.168.1.7 ")
+	post(t, srv, "/settings/homeassistant", withProxy, nil)
+	if got := saved[len(saved)-1].ProxyFrom; got == nil || *got != "192.168.1.7" {
+		t.Errorf("the proxy's address: %v", got)
+	}
+	_, _, body = post(t, srv, "/settings/homeassistant/test", withProxy, nil)
+	want(t, "kept in the form", body, `name="proxyfrom" value="192.168.1.7"`)
+	view.ProxyFrom, view.ProxyFromFixed = "192.168.1.8", true
+	_, body = get(t, srv, "/settings")
+	want(t, "fixed", body, `value="192.168.1.8" disabled`, "Set by -proxy-from")
+	if strings.Contains(body, `name="proxyfrom"`) {
+		t.Error("a fixed address can still be posted")
+	}
+	view.ProxyFrom, view.ProxyFromFixed = "", false
+
 	// A post from elsewhere, a port that is not one, a refusal from the box.
 	n := len(saved)
 	for _, path := range []string{"/settings/homeassistant", "/settings/homeassistant/test"} {

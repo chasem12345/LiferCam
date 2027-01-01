@@ -1,6 +1,6 @@
 package web
 
-// The page behind a path prefix. Home Assistant shows an add-on's page through
+// The page behind a path prefix. Home Assistant shows an app's page through
 // "ingress": a proxy that serves it under a long path such as
 // /api/hassio_ingress/<token>/, takes that part off each request before
 // passing it on, and names it in a header.
@@ -13,9 +13,9 @@ package web
 // the prefix is "" and every page is exactly as it was. (A <base> element with
 // relative addresses would have changed every page and every "#" link.)
 //
-// The prefix header is read only when the program was told that a proxy stands
-// in front (Server.Proxy), and then only that proxy may connect. So a copy
-// without one never acts on a header a stranger sent.
+// The prefix header is read only on requests from the address the owner named
+// as the proxy's (Server.ProxyFrom). So nothing a stranger sends from elsewhere
+// is acted on.
 
 import (
 	"context"
@@ -39,6 +39,7 @@ func rootOf(r *http.Request) string {
 
 // rootHeaders are where the proxy names the prefix. Home Assistant 2026.12
 // sends both with the same value; X-Ingress-Path is to be removed in 2027.12.
+// The LiferCam Proxy app passes them on unchanged.
 var rootHeaders = []string{"X-Forwarded-Prefix", "X-Ingress-Path"}
 
 // plainPath is all a prefix may be made of.
@@ -56,33 +57,37 @@ func prefixFrom(h http.Header) string {
 	return ""
 }
 
-// onlyProxy wraps the page when a proxy stands in front of it. The proxy has
-// signed the person in, so the Host line is whatever name they used and is not
-// checked; who may connect is checked instead. The health check inside the
-// same box may ask for the status.
-func onlyProxy(proxy netip.Addr, next http.Handler) http.Handler {
-	proxy = proxy.Unmap()
+// behindProxy treats requests from the trusted proxy's address apart: the
+// proxy (Home Assistant, through the LiferCam Proxy app) has signed the person
+// in, so the Host line is whatever it sends and is not checked, and the prefix
+// it names is believed. Every other address gets direct, which reads no such
+// header. proxy is asked on each request, so a new setting counts at once; the
+// zero address is no proxy.
+func behindProxy(proxy func() netip.Addr, pages, direct http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		host, _, err := net.SplitHostPort(r.RemoteAddr)
-		from, err2 := netip.ParseAddr(host)
-		switch from = from.Unmap(); {
-		case err != nil || err2 != nil:
-		case from == proxy:
-			ctx := context.WithValue(r.Context(), rootKey{}, prefixFrom(r.Header))
-			next.ServeHTTP(w, r.WithContext(ctx))
-			return
-		case from.IsLoopback() && r.URL.Path == "/status.json":
-			next.ServeHTTP(w, r)
-			return
+		if trusted := proxy().Unmap(); trusted.IsValid() {
+			host, _, err := net.SplitHostPort(r.RemoteAddr)
+			from, err2 := netip.ParseAddr(host)
+			if err == nil && err2 == nil && from.Unmap() == trusted {
+				ctx := context.WithValue(r.Context(), rootKey{}, prefixFrom(r.Header))
+				pages.ServeHTTP(w, r.WithContext(ctx))
+				return
+			}
 		}
-		http.Error(w, "LiferCam answers only through Home Assistant here. Open it from Home Assistant's sidebar.", http.StatusForbidden)
+		direct.ServeHTTP(w, r)
 	})
 }
 
+// proxied says whether the request came from the trusted proxy.
+func proxied(r *http.Request) bool {
+	_, ok := r.Context().Value(rootKey{}).(string)
+	return ok
+}
+
 // forwardedHost is the name the browser used, as the proxy tells it: only a
-// request that came through onlyProxy is believed.
-func forwardedHost(r *http.Request, proxied bool, origin *url.URL) bool {
-	return proxied && strings.EqualFold(origin.Host, r.Header.Get("X-Forwarded-Host"))
+// request from the trusted proxy is believed.
+func forwardedHost(r *http.Request, origin *url.URL) bool {
+	return proxied(r) && strings.EqualFold(origin.Host, r.Header.Get("X-Forwarded-Host"))
 }
 
 // under puts the prefix before a path of this page. Anything else (an empty

@@ -1,0 +1,5 @@
+# This repository is also a Home Assistant app (add-on) repository with one app,
+# LiferCam Proxy. See docs/home-assistant-app.md.
+name: "LiferCam"
+url: "https://github.com/chasem12345/LiferCam"
+maintainer: "chasem12345"

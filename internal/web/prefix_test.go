@@ -103,12 +103,18 @@ func fullServer(t *testing.T) (*Server, *fixture) {
 		Live: crawlLive{&fakeLive{dir: liveDir, cams: []live.Camera{{Name: "back yard", HasSharp: true}, {Name: "feeder"}}}}}, f
 }
 
+// proxyAt is the setting naming one trusted address.
+func proxyAt(a string) func() netip.Addr {
+	addr := netip.MustParseAddr(a)
+	return func() netip.Addr { return addr }
+}
+
 // behindIngress serves the page the way Home Assistant does: under a prefix,
 // which is taken off each request and named in a header, with the Host line
 // the browser sent.
 func behindIngress(t *testing.T, s *Server, prefix string) (front *httptest.Server) {
 	t.Helper()
-	s.Proxy = netip.MustParseAddr("127.0.0.1")
+	s.ProxyFrom = proxyAt("127.0.0.1")
 	back := httptest.NewServer(s.Handler())
 	t.Cleanup(back.Close)
 	target, err := url.Parse(back.URL)
@@ -495,38 +501,77 @@ func TestThePrefixIsTheOnlyDifference(t *testing.T) {
 	}
 }
 
-func TestOnlyTheProxyMayOpenThePage(t *testing.T) {
+func TestOnlyTheProxysAddressIsBelieved(t *testing.T) {
 	f := newFixture(t)
-	s := &Server{Store: f.st, Names: names, Loc: f.loc, Proxy: netip.MustParseAddr("172.30.32.2")}
+	s := &Server{Store: f.st, Names: names, Loc: f.loc, Hosts: []string{"birdbox.lan"}, ProxyFrom: proxyAt("192.168.1.5")}
 	h := s.Handler()
-	ask := func(from, path string) int {
-		r := httptest.NewRequest("GET", path, nil)
-		r.RemoteAddr = from
+	for _, c := range []struct {
+		from, host string
+		want       int
+		prefixed   bool
+	}{
+		// The proxy: any name, and the prefix it names.
+		{"192.168.1.5:40000", "homeassistant.local:8123", 200, true},
+		{"[::ffff:192.168.1.5]:40000", "evil.example", 200, true},
+		// Everyone else: the Host rule, and the header does nothing.
+		{"192.168.1.20:40000", "192.168.1.9:8090", 200, false},
+		{"192.168.1.20:40000", "birdbox.lan:8090", 200, false},
+		{"127.0.0.1:40000", "localhost:8090", 200, false},
+		{"192.168.1.20:40000", "homeassistant.local:8123", 421, false},
+		{"192.168.1.6:40000", "evil.example", 421, false},
+		{"nonsense", "evil.example", 421, false},
+	} {
+		r := httptest.NewRequest("GET", "/", nil)
+		r.RemoteAddr, r.Host = c.from, c.host
+		r.Header.Set("X-Forwarded-Prefix", ingress)
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		if got := strings.Contains(w.Body.String(), ingress); w.Code != c.want || got != c.prefixed {
+			t.Errorf("from %s to %s: %d (prefixed %v), want %d (prefixed %v)", c.from, c.host, w.Code, got, c.want, c.prefixed)
+		}
+	}
+}
+
+// The setting is asked on each request, so saving it needs no restart.
+func TestTheProxysAddressCountsAtOnce(t *testing.T) {
+	f := newFixture(t)
+	var now netip.Addr
+	h := (&Server{Store: f.st, Names: names, Loc: f.loc, ProxyFrom: func() netip.Addr { return now }}).Handler()
+	ask := func() int {
+		r := httptest.NewRequest("GET", "/", nil)
+		r.Host = "homeassistant.local:8123" // httptest's RemoteAddr is 192.0.2.1
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, r)
 		return w.Code
 	}
-	for _, c := range []struct {
-		from, path string
-		want       int
-	}{
-		{"172.30.32.2:40000", "/", 200},
-		{"[::ffff:172.30.32.2]:40000", "/check", 200},
-		{"172.30.32.3:40000", "/", 403},
-		{"192.168.1.20:40000", "/status.json", 403},
-		{"127.0.0.1:40000", "/", 403},
-		{"127.0.0.1:40000", "/status.json", 200}, // the health check
-		{"nonsense", "/", 403},
-	} {
-		if got := ask(c.from, c.path); got != c.want {
-			t.Errorf("%s from %s: %d, want %d", c.path, c.from, got, c.want)
-		}
+	before := ask()
+	now = netip.MustParseAddr("192.0.2.1")
+	if after := ask(); before != 421 || after != 200 {
+		t.Errorf("before %d, after %d", before, after)
+	}
+}
+
+// From an address that is not the proxy's, the name it claims to pass on is not
+// believed either.
+func TestTheForwardedNameIsNotBelievedFromElsewhere(t *testing.T) {
+	f := newFixture(t)
+	h := (&Server{Store: f.st, Names: names, Loc: f.loc, ProxyFrom: proxyAt("192.168.1.5")}).Handler()
+	form := url.Values{"run": {f.r1}, "id": {"v1"}, "keep": {"yes"}}
+	r := httptest.NewRequest("POST", "/visit/keep", strings.NewReader(form.Encode()))
+	r.Host = "192.168.1.9:8090"
+	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	r.Header.Set("Origin", "http://evil.example")
+	r.Header.Set("X-Forwarded-Host", "evil.example")
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, r)
+	if w.Code != 403 {
+		t.Errorf("%d", w.Code)
 	}
 }
 
 func TestBehindTheProxyAnyNameWorksAndOtherSitesStillCannotPost(t *testing.T) {
 	f := newFixture(t)
-	s := &Server{Store: f.st, Names: names, Loc: f.loc, Proxy: netip.MustParseAddr("192.0.2.1")}
+	s := &Server{Store: f.st, Names: names, Loc: f.loc, ProxyFrom: proxyAt("192.0.2.1")}
 	h := s.Handler()
 	post := func(origin, forwarded string) (int, string) {
 		form := url.Values{"run": {f.r1}, "id": {"v1"}, "keep": {"yes"}, "next": {f.visitPage1}}

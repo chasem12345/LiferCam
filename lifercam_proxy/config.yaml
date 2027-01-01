@@ -1,0 +1,30 @@
+# The LiferCam Proxy app (formerly "add-on"). It shows a LiferCam that runs on
+# another machine in Home Assistant's sidebar, and installs the alert
+# blueprint. Where each key comes from: docs/home-assistant-app.md.
+#
+# Home Assistant rebuilds the app only when "version" changes. Raise it with
+# every change in this folder, the blueprint included.
+name: "LiferCam Proxy"
+version: "1.0.0"
+slug: "lifercam_proxy"
+description: "Shows a LiferCam that runs on another machine in the sidebar, and installs its alert blueprint."
+url: "https://github.com/chasem12345/LiferCam"
+arch:
+  - aarch64
+  - amd64
+# From 2026.12 Home Assistant sets X-Forwarded-Prefix itself.
+homeassistant: "2026.12.0"
+ingress: true
+ingress_port: 8099
+panel_icon: "mdi:bird"
+panel_title: "LiferCam"
+# To reload automations when the blueprint changes.
+homeassistant_api: true
+# To write the blueprint into Home Assistant's configuration folder.
+map:
+  - type: homeassistant_config
+    read_only: false
+options:
+  lifercam_url: null
+schema:
+  lifercam_url: 'match(^https?://([A-Za-z0-9]([A-Za-z0-9._-]*[A-Za-z0-9])?|\[[0-9A-Fa-f:.]+\])(:[0-9]{1,5})?/?$)'

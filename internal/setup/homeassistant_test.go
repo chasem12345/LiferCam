@@ -194,3 +194,44 @@ func TestTheTestAlertGoesToTheRunningLink(t *testing.T) {
 		t.Error("a box with no link took it")
 	}
 }
+
+func TestTheProxysAddressIsSavedAndCountsAtOnce(t *testing.T) {
+	r, _, _ := hassRig(t)
+	save := func(address *string) error {
+		in := broker()
+		in.ProxyFrom = address
+		return r.s.SetHomeAssistant(in)
+	}
+	typed := func(s string) *string { return &s }
+	inFile := func() string {
+		c, err := config.Load(r.s.o.Path, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return c.ProxyFrom
+	}
+	if err := save(typed("::ffff:192.168.1.7")); err != nil {
+		t.Fatal(err)
+	}
+	if got := r.s.ProxyFrom().String(); got != "192.168.1.7" || inFile() != "192.168.1.7" {
+		t.Fatalf("in force %s, in the file %q", got, inFile())
+	}
+	// A form with no such box, and an address that is not one, change nothing.
+	if err := save(nil); err != nil || inFile() != "192.168.1.7" {
+		t.Errorf("no box: %v %q", err, inFile())
+	}
+	for _, bad := range []string{"homeassistant.local", "192.168.1.7:8123", "192.168.1.0/24", "0.0.0.0", "fe80::1%eth0"} {
+		if err := save(typed(bad)); err == nil || inFile() != "192.168.1.7" {
+			t.Errorf("%q was taken", bad)
+		}
+	}
+	// The flag holds in place of the setting.
+	r.s.o.ProxyFromFlag = "10.0.0.2"
+	if err := save(typed("10.0.0.3")); err != nil || inFile() != "192.168.1.7" || r.s.ProxyFrom().String() != "10.0.0.2" {
+		t.Errorf("with the flag: %v, file %q, in force %s", err, inFile(), r.s.ProxyFrom())
+	}
+	r.s.o.ProxyFromFlag = ""
+	if err := save(typed("")); err != nil || inFile() != "" || r.s.ProxyFrom().IsValid() {
+		t.Errorf("cleared: %v %q", err, inFile())
+	}
+}

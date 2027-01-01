@@ -5,6 +5,10 @@ Intel or AMD machine with Docker and Docker Compose. No graphics card is used.
 
 It can run beside Frigate: both read the camera at the same time.
 
+To open the page from Home Assistant's sidebar, see
+[home-assistant-app.md](home-assistant-app.md). It says which address to name in
+LiferCam, and what Docker does to it.
+
 ## What you need
 
 - This repo, cloned on the machine.

@@ -380,6 +380,14 @@ are over it, every other clip goes and the log says so.
 the stream. Which browsers play it, and what **Sharp** does:
 [docs/live.md](docs/live.md).
 
+## In Home Assistant's sidebar
+
+This repository is also a Home Assistant app repository with one app,
+**LiferCam Proxy**: it shows a LiferCam running elsewhere in Home Assistant's
+sidebar and installs the alert blueprint
+([docs/home-assistant-app.md](docs/home-assistant-app.md)). Name Home
+Assistant's address as `proxyFrom` (Settings, Home Assistant, or `-proxy-from`).
+
 ## Tests
 
 `go test ./...` runs everything that needs no model. These switch on the rest:

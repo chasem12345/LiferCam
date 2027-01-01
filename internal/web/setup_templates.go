@@ -144,6 +144,10 @@ var settingsTmpl = mk("settings", whereTmpl+head+`
     <label for="ha-page">Address of the LiferCam page (optional)</label>
     <input id="ha-page" type="text" name="pageurl" value="{{.HA.PageURL}}" placeholder="http://192.168.1.20:8090" autocapitalize="none" spellcheck="false">
     <div class="dim">With it, Home Assistant gets links to each visit and its picture.</div>
+    <label for="ha-proxy">Address of the Home Assistant machine (optional)</label>
+    {{if .HA.ProxyFromFixed}}<input id="ha-proxy" type="text" value="{{.HA.ProxyFrom}}" disabled>
+    <div class="dim">Set by -proxy-from when LiferCam was started.</div>{{else}}<input id="ha-proxy" type="text" name="proxyfrom" value="{{.HA.ProxyFrom}}" placeholder="192.168.1.5" autocapitalize="none" spellcheck="false">
+    <div class="dim">Its IP address, so that the LiferCam Proxy app can show this page in Home Assistant.</div>{{end}}
     <button>Save Home Assistant</button>
     <button formaction="{{at "/settings/homeassistant/test"}}">Test</button>
     {{if .HA.Result}}<p role="status"><b>{{.HA.Result}}</b></p>{{end}}

@@ -72,6 +72,9 @@ type Config struct {
 	// Hosts are names the page may be opened by ("birdbox.lan"), next to IP
 	// addresses, localhost and the computer's own name, which always work.
 	Hosts []string `json:"hosts"`
+	// ProxyFrom is the IP address of the Home Assistant machine when its
+	// LiferCam Proxy app shows this page ("" = none; proxy.go).
+	ProxyFrom string `json:"proxyFrom,omitempty"`
 	// Threads is how many CPU threads one model run may use; 0 picks a default.
 	Threads int      `json:"threads"`
 	Cameras []Camera `json:"cameras"`
@@ -307,6 +310,9 @@ func Load(path string, missingOK bool) (*Config, error) {
 	}
 	if err := c.MQTT.Check(); err != nil {
 		return nil, fmt.Errorf("the settings file %s, under mqtt: %w", path, err)
+	}
+	if _, err := ParseProxyFrom(c.ProxyFrom); err != nil {
+		return nil, fmt.Errorf("the settings file %s: proxyFrom must be one IP address", path)
 	}
 	seen := map[string]bool{}
 	for i, cam := range c.Cameras {

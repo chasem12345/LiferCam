@@ -67,10 +67,11 @@ type Server struct {
 	// Hosts are more names the page answers to, next to IP addresses,
 	// localhost and the computer's own name (see hosts.go).
 	Hosts []string
-	// Proxy is the one address that may connect when a proxy that signs people
-	// in stands in front of the page (Home Assistant's ingress); the zero value
-	// is none. It may serve the page under a path prefix (prefix.go).
-	Proxy netip.Addr
+	// ProxyFrom gives the address of the trusted proxy (Home Assistant's
+	// machine), which may serve the page under a path prefix (prefix.go). It is
+	// asked on each request; nil, or the zero address, is none. Other addresses
+	// are answered as if there were no proxy.
+	ProxyFrom func() netip.Addr
 	// Suggest gives the species that can occur at this place, offered while a
 	// name is typed. Nil, or an empty answer, offers every name.
 	Suggest func() []string
@@ -151,10 +152,11 @@ func (s *Server) Handler() http.Handler {
 		}
 		media.ServeHTTP(w, r)
 	})
-	if s.Proxy.IsValid() {
-		return onlyProxy(s.Proxy, mux)
+	direct := onlyOwnHosts(allowedHosts(s.Hosts), mux)
+	if s.ProxyFrom == nil {
+		return direct
 	}
-	return onlyOwnHosts(allowedHosts(s.Hosts), mux)
+	return behindProxy(s.ProxyFrom, mux, direct)
 }
 
 // media serves the picture folder, and the clips that are in a clip folder.
@@ -907,8 +909,8 @@ func (s *Server) visit(w http.ResponseWriter, r *http.Request) {
 
 // guard wraps an action that changes data. It answers only a POST that came
 // from this page's own address: a form on another site cannot make the
-// browser send an Origin (or Referer) that names this host. Behind a proxy
-// that is the Host line or the name the proxy says the browser used.
+// browser send an Origin (or Referer) that names this host. From the trusted
+// proxy that is the Host line or the name the proxy says the browser used.
 func (s *Server) guard(h http.HandlerFunc) http.HandlerFunc {
 	return s.guardUpTo(64<<10, h)
 }
@@ -916,7 +918,7 @@ func (s *Server) guard(h http.HandlerFunc) http.HandlerFunc {
 // guardUpTo is guard for a form of at most limit bytes.
 func (s *Server) guardUpTo(limit int64, h http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if !sameOrigin(r, s.Proxy.IsValid()) {
+		if !sameOrigin(r) {
 			http.Error(w, "LiferCam refused this: it did not come from its own page.", http.StatusForbidden)
 			return
 		}
@@ -929,7 +931,7 @@ func (s *Server) guardUpTo(limit int64, h http.HandlerFunc) http.HandlerFunc {
 	}
 }
 
-func sameOrigin(r *http.Request, proxied bool) bool {
+func sameOrigin(r *http.Request) bool {
 	o := r.Header.Get("Origin")
 	if o == "" {
 		o = r.Header.Get("Referer")
@@ -941,7 +943,7 @@ func sameOrigin(r *http.Request, proxied bool) bool {
 	if err != nil || u.Host == "" {
 		return false // "null" and the like
 	}
-	return strings.EqualFold(u.Host, r.Host) || forwardedHost(r, proxied, u)
+	return strings.EqualFold(u.Host, r.Host) || forwardedHost(r, u)
 }
 
 // safeNext keeps a redirect on this site.

@@ -14,6 +14,7 @@ import (
 	"errors"
 	"io/fs"
 	"log/slog"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"slices"
@@ -121,6 +122,9 @@ type Options struct {
 	// ClipFolderFlag is the folder of -clip-folder, which holds in place of
 	// the setting; "" when the program was started without it.
 	ClipFolderFlag string
+	// ProxyFromFlag is the address of -proxy-from, which holds in place of the
+	// setting; "" when the program was started without it.
+	ProxyFromFlag string
 	// SpeciesInfo is what fetches about the birds; may be nil.
 	SpeciesInfo SpeciesInfo
 	// Only, when set, is the one camera this copy watches (-camera).
@@ -407,6 +411,26 @@ func (s *Setup) SetClips(on bool, maxGB float64, days int, folder *string) error
 	s.use(c)
 	s.o.Log.Info("the clip settings were saved", "clips", on, "clipMaxGB", maxGB, "keepClipDays", days, "clipFolder", s.clipFolder(c))
 	return nil
+}
+
+// ---- the trusted proxy ----
+
+// proxyFrom is the proxy's address in force under the settings c.
+func (s *Setup) proxyFrom(c *config.Config) string {
+	if s.o.ProxyFromFlag != "" {
+		return s.o.ProxyFromFlag
+	}
+	return c.ProxyFrom
+}
+
+// ProxyFrom is the address whose requests the page takes as the Home Assistant
+// proxy's, the zero address for none. The page asks on each request.
+func (s *Setup) ProxyFrom() netip.Addr {
+	s.mu.Lock()
+	c := s.cfg
+	s.mu.Unlock()
+	a, _ := config.ParseProxyFrom(s.proxyFrom(&c)) // checked when read and saved
+	return a
 }
 
 // ---- listening ----

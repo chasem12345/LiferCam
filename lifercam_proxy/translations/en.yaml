@@ -1,0 +1,4 @@
+configuration:
+  lifercam_url:
+    name: "LiferCam page address"
+    description: "Where LiferCam's page opens on your network, such as http://192.168.1.20:8090. No path after the port."

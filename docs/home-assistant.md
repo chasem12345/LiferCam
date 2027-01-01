@@ -3,6 +3,9 @@
 LiferCam can show itself in Home Assistant through an MQTT broker. It is off
 until you turn it on. It sends to the broker you type in and nowhere else.
 
+To open LiferCam's own page in Home Assistant's sidebar, see
+[home-assistant-app.md](home-assistant-app.md).
+
 ## Turning it on
 
 You need Home Assistant with its MQTT integration set up and a broker it uses
@@ -75,6 +78,9 @@ feeder: Pine Siskin", "Back at your feeder: Pine Siskin", "Heard: Carolina
 Wren", "Heard for the first time: Carolina Wren", "Heard again: Carolina Wren".
 
 ### Putting it into Home Assistant
+
+The [LiferCam Proxy app](home-assistant-app.md) puts it in for you and keeps it
+up to date. Without the app:
 
 LiferCam's code is not public, so there is no web address to import from. Copy
 the file:

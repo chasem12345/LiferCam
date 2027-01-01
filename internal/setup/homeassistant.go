@@ -60,6 +60,16 @@ func (s *Setup) SetHomeAssistant(in web.HomeAssistantInput) error {
 		if err != nil {
 			return err
 		}
+		if in.ProxyFrom != nil && s.o.ProxyFromFlag == "" {
+			a, err := config.ParseProxyFrom(*in.ProxyFrom)
+			if err != nil {
+				return err
+			}
+			c.ProxyFrom = ""
+			if a.IsValid() {
+				c.ProxyFrom = a.String()
+			}
+		}
 		c.MQTT = m
 		return nil
 	})
@@ -70,7 +80,7 @@ func (s *Setup) SetHomeAssistant(in web.HomeAssistantInput) error {
 	s.mu.Lock()
 	s.tested = nil
 	s.mu.Unlock()
-	s.o.Log.Info("the Home Assistant settings were saved", "on", c.MQTT.On)
+	s.o.Log.Info("the Home Assistant settings were saved", "on", c.MQTT.On, "proxyFrom", s.proxyFrom(c))
 	if s.o.HomeAssistant != nil {
 		s.o.HomeAssistant.Apply(c.MQTT)
 	}
