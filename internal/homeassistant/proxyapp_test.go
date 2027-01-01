@@ -23,7 +23,8 @@ func TestTheProxyAppCarriesTheSameBlueprint(t *testing.T) {
 	}
 }
 
-// The app's one option takes a plain page address and nothing more.
+// The app's one option takes a plain page address and nothing more; one slash
+// at the end (as a browser's address bar shows it) is allowed and taken off.
 func TestTheProxyAppTakesOnlyAPlainAddress(t *testing.T) {
 	b, err := os.ReadFile("../../lifercam_proxy/config.yaml")
 	if err != nil {
@@ -36,7 +37,7 @@ func TestTheProxyAppTakesOnlyAPlainAddress(t *testing.T) {
 	pattern := regexp.MustCompile(string(m[1]))
 	for address, ok := range map[string]bool{
 		"http://192.168.1.20:8090": true, "https://birds.example": true, "http://birdbox.local:8090": true, "http://[fd00::5]:8090": true,
-		"192.168.1.20:8090": false, "ftp://192.168.1.20": false, "http://192.168.1.20:8090/": false, "http://192.168.1.20/birds": false,
+		"http://192.168.1.20:8090/": true, "192.168.1.20:8090": false, "ftp://192.168.1.20": false, "http://192.168.1.20:8090//": false, "http://192.168.1.20/birds": false,
 		"http://user:pw@192.168.1.20": false, "http://192.168.1.20?a=1": false, "http://a b": false, "http://a;deny": false, "http://": false,
 	} {
 		if pattern.MatchString(address) != ok {
