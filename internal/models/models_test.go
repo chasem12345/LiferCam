@@ -8,12 +8,14 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -376,6 +378,8 @@ func TestABadDownloadChangesNothing(t *testing.T) {
 			if !strings.Contains(err.Error(), c.want) && !strings.Contains(err.Error(), "size or checksum") && !strings.Contains(err.Error(), "stopped after") {
 				t.Errorf("error %q, want %q in it", err, c.want)
 			}
+			// A part may stay, for the next try.
+			os.Remove(filepath.Join(dir, tempPrefix+"images.tgz.part"))
 			same(t, top, map[string]string{"models/namer.onnx": "what was there"})
 		})
 	}
@@ -458,7 +462,8 @@ func TestADownloadThatBringsNothingIsGivenUp(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "nothing arrived") {
 		t.Fatalf("error %v", err)
 	}
-	same(t, dir, map[string]string{})
+	// What did arrive is kept for the next try.
+	same(t, dir, map[string]string{tempPrefix + "finder.onnx.part": content["finder.onnx"][:100]})
 }
 
 func TestAFolderThatCannotBeWrittenIsSaidBeforeDownloading(t *testing.T) {
@@ -506,5 +511,280 @@ func TestParseRefusesPathsThatLeadOut(t *testing.T) {
 		if _, err := Parse(raw); err == nil {
 			t.Errorf("the path %q was taken", bad)
 		}
+	}
+}
+
+// ---- resuming ----
+
+const finderPart = tempPrefix + "finder.onnx.part"
+
+// ranged serves the finder as a file server does, Range and all, after first has
+// had its say. It returns the Range header of every request for it.
+func (s *standIn) ranged(first func(n int, w http.ResponseWriter, r *http.Request, body []byte) bool) (ranges func() []string) {
+	var mu sync.Mutex
+	var seen []string
+	s.mu.Lock()
+	s.answer = func(w http.ResponseWriter, r *http.Request, body []byte) bool {
+		if r.URL.Path != "/finder.onnx" {
+			return false
+		}
+		mu.Lock()
+		n := len(seen)
+		seen = append(seen, r.Header.Get("Range"))
+		mu.Unlock()
+		if first == nil || !first(n, w, r, body) {
+			http.ServeContent(w, r, "", time.Time{}, bytes.NewReader(body))
+		}
+		return true
+	}
+	s.mu.Unlock()
+	return func() []string {
+		mu.Lock()
+		defer mu.Unlock()
+		return slices.Clone(seen)
+	}
+}
+
+// pictures fetches the pictures and checks that they came out right.
+func pictures(t *testing.T, f *Fetcher) {
+	t.Helper()
+	if err := fetch(f, Images); err != nil {
+		t.Fatal(err)
+	}
+	same(t, f.Dir, map[string]string{"finder.onnx": content["finder.onnx"], "namer.onnx": content["namer.onnx"], "NOTICE.txt": content["NOTICE.txt"]})
+	if done, total := f.Progress(); done != total {
+		t.Errorf("progress %d of %d", done, total)
+	}
+}
+
+// sendPart promises the whole body and sends the first n bytes of it.
+func sendPart(w http.ResponseWriter, body []byte, n int) {
+	w.Header().Set("Content-Length", strconv.Itoa(len(body)))
+	w.Write(body[:n])
+	w.(http.Flusher).Flush()
+}
+
+func TestASlowConnectionIsReplacedAndResumed(t *testing.T) {
+	s := newStandIn(t)
+	ranges := s.ranged(func(n int, w http.ResponseWriter, r *http.Request, body []byte) bool {
+		if n > 0 {
+			return false
+		}
+		sendPart(w, body, 1000)
+		select {
+		case <-r.Context().Done():
+		case <-time.After(20 * time.Second):
+		}
+		return true
+	})
+	var log bytes.Buffer
+	f := s.fetcher(t.TempDir())
+	f.Window, f.Slow, f.Retries = 100*time.Millisecond, 2000, []time.Duration{}
+	f.Log = slog.New(slog.NewTextHandler(&log, nil))
+	start := time.Now()
+	pictures(t, f)
+	if took := time.Since(start); took > 10*time.Second {
+		t.Errorf("took %s", took)
+	}
+	if got := ranges(); !slices.Equal(got, []string{"", "bytes=1000-"}) {
+		t.Errorf("ranges %q", got)
+	}
+	if n := strings.Count(log.String(), "a download was slow; reconnecting and continuing"); n != 1 {
+		t.Errorf("the drop was logged %d times", n)
+	}
+}
+
+// With no retries at all, a connection that brought bytes and broke is resumed.
+func TestACutConnectionIsResumed(t *testing.T) {
+	s := newStandIn(t)
+	ranges := s.ranged(func(n int, w http.ResponseWriter, _ *http.Request, body []byte) bool {
+		if n > 1 {
+			return false
+		}
+		if n == 0 {
+			sendPart(w, body, 3500)
+		} else {
+			w.Header().Set("Content-Range", fmt.Sprintf("bytes 3500-%d/%d", len(body)-1, len(body)))
+			w.Header().Set("Content-Length", strconv.Itoa(len(body)-3500))
+			w.WriteHeader(http.StatusPartialContent)
+			w.Write(body[3500:5000])
+			w.(http.Flusher).Flush()
+		}
+		c, _, err := w.(http.Hijacker).Hijack()
+		if err != nil {
+			t.Error(err)
+			return true
+		}
+		c.Close()
+		return true
+	})
+	f := s.fetcher(t.TempDir())
+	f.Retries = []time.Duration{}
+	pictures(t, f)
+	if got := ranges(); !slices.Equal(got, []string{"", "bytes=3500-", "bytes=5000-"}) {
+		t.Errorf("ranges %q", got)
+	}
+}
+
+// The stand-in's usual answer is the whole file, whatever is asked.
+func TestAServerThatIgnoresRangeStartsAgain(t *testing.T) {
+	s := newStandIn(t)
+	dir := t.TempDir()
+	put(t, dir, finderPart, content["finder.onnx"][:2000])
+	pictures(t, s.fetcher(dir))
+	if got := s.requests(); !slices.Equal(got, []string{"finder.onnx", "images.tgz"}) {
+		t.Errorf("asked for %v", got)
+	}
+}
+
+// Also through a redirect, as GitHub's.
+func TestAPartLeftBehindIsResumed(t *testing.T) {
+	s := newStandIn(t)
+	ranges := s.ranged(func(n int, w http.ResponseWriter, r *http.Request, _ []byte) bool {
+		if n > 0 {
+			return false
+		}
+		http.Redirect(w, r, "/elsewhere", http.StatusFound)
+		return true
+	})
+	var asked string
+	answer := s.answer
+	s.answer = func(w http.ResponseWriter, r *http.Request, body []byte) bool {
+		if r.URL.Path != "/elsewhere" {
+			return answer(w, r, body)
+		}
+		asked = r.Header.Get("Range")
+		http.ServeContent(w, r, "", time.Time{}, strings.NewReader(content["finder.onnx"]))
+		return true
+	}
+	dir := t.TempDir()
+	put(t, dir, finderPart, content["finder.onnx"][:2000])
+	pictures(t, s.fetcher(dir))
+	if got := ranges(); !slices.Equal(got, []string{"bytes=2000-"}) || asked != "bytes=2000-" {
+		t.Errorf("ranges %q, after the redirect %q", got, asked)
+	}
+}
+
+// A part that is whole already asks for nothing.
+func TestAFinishedPartIsNotAskedFor(t *testing.T) {
+	s := newStandIn(t)
+	dir := t.TempDir()
+	put(t, dir, finderPart, content["finder.onnx"])
+	pictures(t, s.fetcher(dir))
+	if got := s.requests(); !slices.Equal(got, []string{"images.tgz"}) {
+		t.Errorf("asked for %v", got)
+	}
+}
+
+func TestAStalePartIsThrownAway(t *testing.T) {
+	for name, c := range map[string]struct {
+		part string
+		want []string
+	}{
+		"wrong bytes":       {strings.Repeat("x", 2000), []string{"bytes=2000-", ""}},
+		"wrong and whole":   {strings.Repeat("x", 7000), []string{""}},
+		"larger than it is": {strings.Repeat("x", 9000), []string{""}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := newStandIn(t)
+			ranges := s.ranged(nil)
+			dir := t.TempDir()
+			put(t, dir, finderPart, c.part)
+			pictures(t, s.fetcher(dir))
+			if got := ranges(); !slices.Equal(got, c.want) {
+				t.Errorf("ranges %q, want %q", got, c.want)
+			}
+		})
+	}
+}
+
+func TestAWrongFileIsFetchedTwiceAtMost(t *testing.T) {
+	s := newStandIn(t)
+	s.serve["finder.onnx"] = []byte(strings.Repeat("x", 7000))
+	dir := t.TempDir()
+	err := fetch(s.fetcher(dir), Images)
+	if err == nil || !strings.Contains(err.Error(), "size or checksum") {
+		t.Fatalf("error %v", err)
+	}
+	if got := s.requests(); !slices.Equal(got, []string{"finder.onnx", "finder.onnx"}) {
+		t.Errorf("asked for %v", got)
+	}
+	same(t, dir, map[string]string{})
+}
+
+// A range that cannot be met, or another than was asked, costs a try.
+func TestARangeThatDoesNotFitStartsAgain(t *testing.T) {
+	for name, answer := range map[string]func(w http.ResponseWriter){
+		"416": func(w http.ResponseWriter) { w.WriteHeader(http.StatusRequestedRangeNotSatisfiable) },
+		"another place": func(w http.ResponseWriter) {
+			w.Header().Set("Content-Range", "bytes 0-6999/7000")
+			w.WriteHeader(http.StatusPartialContent)
+		},
+		"another size": func(w http.ResponseWriter) {
+			w.Header().Set("Content-Range", "bytes 2000-7999/8000")
+			w.WriteHeader(http.StatusPartialContent)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := newStandIn(t)
+			ranges := s.ranged(func(n int, w http.ResponseWriter, _ *http.Request, _ []byte) bool {
+				if n > 0 {
+					return false
+				}
+				answer(w)
+				return true
+			})
+			dir := t.TempDir()
+			put(t, dir, finderPart, content["finder.onnx"][:2000])
+			pictures(t, s.fetcher(dir))
+			if got := ranges(); !slices.Equal(got, []string{"bytes=2000-", ""}) {
+				t.Errorf("ranges %q", got)
+			}
+		})
+	}
+}
+
+func TestTriesThatBringNothingAreGivenUp(t *testing.T) {
+	s := newStandIn(t)
+	ranges := s.ranged(func(n int, w http.ResponseWriter, _ *http.Request, _ []byte) bool {
+		w.WriteHeader(http.StatusBadGateway)
+		return true
+	})
+	dir := t.TempDir()
+	put(t, dir, finderPart, content["finder.onnx"][:2000])
+	err := fetch(s.fetcher(dir), Images) // two retries
+	if err == nil || !strings.Contains(err.Error(), "502 Bad Gateway") {
+		t.Fatalf("error %v", err)
+	}
+	if got := ranges(); !slices.Equal(got, []string{"bytes=2000-", "bytes=2000-", "bytes=2000-"}) {
+		t.Errorf("ranges %q", got)
+	}
+	same(t, dir, map[string]string{finderPart: content["finder.onnx"][:2000]})
+}
+
+// The limit holds for the whole download, however many connections it takes.
+func TestTheLimitIsForTheWholeDownload(t *testing.T) {
+	s := newStandIn(t)
+	s.ranged(func(_ int, w http.ResponseWriter, r *http.Request, body []byte) bool {
+		var from int
+		fmt.Sscanf(r.Header.Get("Range"), "bytes=%d-", &from)
+		w.Header().Set("Content-Length", strconv.Itoa(len(body)-from))
+		if from > 0 {
+			w.Header().Set("Content-Range", fmt.Sprintf("bytes %d-%d/%d", from, len(body)-1, len(body)))
+			w.WriteHeader(http.StatusPartialContent)
+		}
+		w.Write(body[from : from+10])
+		w.(http.Flusher).Flush()
+		time.Sleep(20 * time.Millisecond)
+		return true // ends short of what it said
+	})
+	f := s.fetcher(t.TempDir())
+	f.Limit = 300 * time.Millisecond
+	err := fetch(f, Images)
+	if err == nil || !strings.Contains(err.Error(), "not finished after") {
+		t.Fatalf("error %v", err)
+	}
+	if done, _ := f.Progress(); done < 20 {
+		t.Errorf("progress %d", done)
 	}
 }

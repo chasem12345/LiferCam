@@ -1,8 +1,11 @@
 package models
 
-// Fetching. Everything is written to temporary files in the folder it will be
-// in, checked as it arrives, and renamed into place only when every file of the
-// fetch has checked out. A download that fails leaves the folder as it was.
+// Fetching. Each download is written to one partial file in the models folder,
+// and a connection that breaks or crawls is replaced by one that goes on from
+// there. The finished part is checked, unpacked to temporary files, and those
+// are renamed into place only when every file of the fetch has checked out. A
+// fetch that fails leaves the folder's files as they were; a part stays behind
+// for the next try.
 
 import (
 	"archive/tar"
@@ -22,11 +25,12 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
-// tempPattern names the files being written; old ones are leftovers of a fetch
-// that was killed.
+// tempPrefix names the files being written; old ones are leftovers of a fetch
+// that was killed or gave up.
 const (
 	tempPrefix = ".fetch-"
 	tempOld    = 6 * time.Hour
@@ -46,12 +50,16 @@ type Fetcher struct {
 	UpstreamURL string
 	Log         *slog.Logger
 
-	// Client, Retries, Stall and Limit have usual values when zero. Retries are
-	// the waits before each further try; Stall is how long a download may bring
-	// nothing, and Limit how long one try may take in all.
+	// Client, Retries, Stall, Limit, Slow and Window have usual values when zero.
+	// Retries are the waits before each further try after one that brought
+	// nothing; Stall is how long a connection may bring nothing, and Limit how
+	// long one download may take in all. A connection that brings fewer than
+	// Slow bytes in a Window is replaced by a new one.
 	Client       *http.Client
 	Retries      []time.Duration
 	Stall, Limit time.Duration
+	Slow         int64
+	Window       time.Duration
 
 	mu    sync.Mutex
 	done  int64 // bytes of the downloads finished
@@ -123,32 +131,16 @@ func (f *Fetcher) Fetch(ctx context.Context, want []File) (err error) {
 			os.Remove(s.temp) // those renamed are gone already
 		}
 	}()
-	retries := f.Retries
-	if retries == nil {
-		retries = []time.Duration{5 * time.Second, 15 * time.Second, 45 * time.Second}
-	}
 	for _, d := range downloads {
 		log.Info("downloading model files", "file", d.Name, "megabytes", (d.Bytes+500_000)/1_000_000, "from", hostOf(f.Address(d)))
-		for try := 0; ; try++ {
-			got, err := f.one(ctx, d)
-			if err == nil {
-				ready = append(ready, got...)
-				break
-			}
+		got, err := f.download(ctx, d, log)
+		if err != nil {
 			if ctx.Err() != nil {
 				return ctx.Err()
 			}
-			var p permanent
-			if errors.As(err, &p) || try >= len(retries) {
-				return fmt.Errorf("%s could not be downloaded: %w", d.Name, err)
-			}
-			log.Warn("a download failed; it will be tried again", "file", d.Name, "in", retries[try], "error", err)
-			select {
-			case <-ctx.Done():
-				return ctx.Err()
-			case <-time.After(retries[try]):
-			}
+			return fmt.Errorf("%s could not be downloaded: %w", d.Name, err)
 		}
+		ready = append(ready, got...)
 		f.mu.Lock()
 		f.done, f.now = f.done+d.Bytes, 0
 		f.mu.Unlock()
@@ -222,122 +214,311 @@ func usualClient() *http.Client {
 	return &http.Client{Transport: t} // follows redirects
 }
 
-// one is one try at one download. What it returns has checked out; when it
-// returns an error it leaves no file behind.
-func (f *Fetcher) one(ctx context.Context, d Download) (out []staged, err error) {
-	stall, limit := f.Stall, f.Limit
-	if stall <= 0 {
-		stall = time.Minute
-	}
+// slow ends a connection that crawls. It is not a failure.
+type slow struct{ kbs int64 }
+
+func (s slow) Error() string { return fmt.Sprintf("the download was slow (%d KB/s)", s.kbs) }
+
+// misfit is an answer that does not go on from where the part ends.
+type misfit struct{ error }
+
+// download brings one download into its part file, over as many connections as
+// it takes, then checks it and unpacks it. What it returns has checked out; when
+// it returns an error it leaves no unpacked file behind.
+func (f *Fetcher) download(ctx context.Context, d Download, log *slog.Logger) (out []staged, err error) {
+	limit := f.Limit
 	if limit <= 0 {
 		limit = 3 * time.Hour
 	}
-	ctx, cancel := context.WithTimeout(ctx, limit)
+	ctx, cancel := context.WithTimeoutCause(ctx, limit, fmt.Errorf("it was not finished after %s", limit))
 	defer cancel()
+	retries := f.Retries
+	if retries == nil {
+		retries = []time.Duration{5 * time.Second, 15 * time.Second, 45 * time.Second}
+	}
+
+	name := filepath.Join(f.Dir, tempPrefix+d.Name+".part")
+	part, err := os.OpenFile(name, os.O_RDWR|os.O_CREATE, 0o644)
+	if err != nil {
+		return nil, err
+	}
+	used := false // the part has served, or is of no use
+	var have int64
+	defer func() {
+		part.Close()
+		if used || have == 0 {
+			os.Remove(name)
+		}
+	}()
+	st, err := part.Stat()
+	if err != nil {
+		return nil, err
+	}
+	have = st.Size()
+	// restart empties the part.
+	restart := func() error {
+		have = 0
+		f.arrived(0)
+		return part.Truncate(0)
+	}
+	if have > d.Bytes {
+		if err := restart(); err != nil {
+			return nil, err
+		}
+	}
+	f.arrived(have)
+
+	// best is the most the part has held: a try that gets no further than that
+	// has brought nothing new.
+	best, failed, wrong, noRange := have, 0, 0, false
+	for {
+		if have >= d.Bytes {
+			right, err := checksOut(part, have, d)
+			if err != nil {
+				return nil, err
+			}
+			if right {
+				break
+			}
+			if err := restart(); err != nil {
+				return nil, err
+			}
+			if wrong++; wrong > 1 {
+				return nil, errors.New("what arrived is not the file this version of LiferCam expects (size or checksum differ)")
+			}
+			// It may have been a part left by another version.
+			log.Warn("a download did not check out; it is started once more", "file", d.Name)
+			best = 0
+			continue
+		}
+
+		now, ignored, err := f.connect(ctx, d, part, have, !noRange)
+		have = now
+		// A server that cannot go on from the middle would lose everything by
+		// being reconnected, so it is not, however slow.
+		noRange = noRange || ignored
+		progressed := have > best
+		best = max(best, have)
+		if err == nil {
+			continue
+		}
+		if ctx.Err() != nil {
+			return nil, context.Cause(ctx)
+		}
+		var p permanent
+		var s slow
+		var m misfit
+		switch {
+		case errors.As(err, &p):
+			return nil, err
+		case errors.As(err, &s):
+			log.Info("a download was slow; reconnecting and continuing", "file", d.Name, "KB/s", s.kbs)
+			if progressed {
+				failed = 0
+			}
+			continue
+		case errors.As(err, &m):
+			if err := restart(); err != nil {
+				return nil, err
+			}
+			progressed = false
+		}
+		if progressed {
+			failed = 0
+			log.Warn("a download broke off; continuing from where it was", "file", d.Name, "error", err)
+			continue
+		}
+		if failed >= len(retries) {
+			return nil, err
+		}
+		log.Warn("a download failed; it will be tried again", "file", d.Name, "in", retries[failed], "error", err)
+		select {
+		case <-ctx.Done():
+			return nil, context.Cause(ctx)
+		case <-time.After(retries[failed]):
+		}
+		failed++
+	}
+
+	out, err = f.open(d, io.NewSectionReader(part, 0, have))
+	if err != nil {
+		for _, s := range out {
+			os.Remove(s.temp)
+		}
+		// A full disk or a folder that cannot be written leaves the part, which
+		// is good. Anything else is wrong in the download itself.
+		var disk *fs.PathError
+		used = !errors.As(err, &disk)
+		return nil, err
+	}
+	used = true
+	return out, nil
+}
+
+// arrived says how much of the download going on is there.
+func (f *Fetcher) arrived(n int64) {
+	f.mu.Lock()
+	f.now = n
+	f.mu.Unlock()
+}
+
+// checksOut says whether the finished part is the download.
+func checksOut(part *os.File, size int64, d Download) (bool, error) {
+	h := sha256.New()
+	if _, err := io.Copy(h, io.NewSectionReader(part, 0, size)); err != nil {
+		return false, err
+	}
+	return size == d.Bytes && hex.EncodeToString(h.Sum(nil)) == d.SHA256, nil
+}
+
+// connect is one connection's worth of a download: it asks for what follows the
+// first have bytes and writes what comes into the part. It returns how much the
+// part then holds, and whether the server ignored the asking and began at 0. No
+// error means all of it is there. With dropSlow, a crawling connection is ended.
+func (f *Fetcher) connect(ctx context.Context, d Download, part *os.File, have int64, dropSlow bool) (now int64, ignored bool, err error) {
+	stall, window, least := f.Stall, f.Window, f.Slow
+	if stall <= 0 {
+		stall = time.Minute
+	}
+	if window <= 0 {
+		window = 20 * time.Second
+	}
+	if least <= 0 {
+		least = 5 << 20 // about 256 KB/s over 20 s
+	}
+	now = have
 	ctx, stop := context.WithCancelCause(ctx)
 	defer stop(nil)
 	quiet := time.AfterFunc(stall, func() { stop(fmt.Errorf("nothing arrived for %s", stall)) })
 	defer quiet.Stop()
 	defer func() {
-		if err == nil {
+		var p permanent
+		if err == nil || errors.As(err, &p) {
 			return
 		}
-		for _, s := range out {
-			os.Remove(s.temp)
-		}
-		out = nil
 		if cause := context.Cause(ctx); cause != nil && !errors.Is(cause, context.Canceled) {
 			err = cause
 		}
 	}()
 
-	f.mu.Lock()
-	f.now = 0
-	f.mu.Unlock()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, f.Address(d), nil)
 	if err != nil {
-		return nil, permanent{errors.New("the address is not usable")}
+		return now, false, permanent{errors.New("the address is not usable")}
 	}
 	req.Header.Set("User-Agent", f.UserAgent)
+	// The part holds the file's own bytes, never a compressed form of them.
+	req.Header.Set("Accept-Encoding", "identity")
+	if have > 0 {
+		req.Header.Set("Range", fmt.Sprintf("bytes=%d-", have))
+	}
 	client := f.Client
 	if client == nil {
+		// A new one each time: the old one may keep the slow connection and
+		// hand it out again.
 		client = usualClient()
 	}
+	defer client.CloseIdleConnections()
 	resp, err := client.Do(req)
 	if err != nil {
-		return nil, err
+		return now, false, err
 	}
 	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		err := fmt.Errorf("the server %s answered %d %s", hostOf(f.Address(d)), resp.StatusCode, http.StatusText(resp.StatusCode))
-		if c := resp.StatusCode; c >= 400 && c < 500 && c != http.StatusRequestTimeout && c != http.StatusTooManyRequests {
-			return nil, permanent{err}
+	c := resp.StatusCode
+	answered := fmt.Errorf("the server %s answered %d %s", hostOf(f.Address(d)), c, http.StatusText(c))
+	switch {
+	case c == http.StatusOK:
+		if have > 0 {
+			if err := part.Truncate(0); err != nil {
+				return now, false, permanent{err}
+			}
+			now, ignored = 0, true
+			f.arrived(0)
 		}
-		return nil, err
+	case c == http.StatusPartialContent && have > 0:
+		var from, to, size int64
+		if _, err := fmt.Sscanf(resp.Header.Get("Content-Range"), "bytes %d-%d/%d", &from, &to, &size); err != nil || from != have || size != d.Bytes {
+			return now, false, misfit{fmt.Errorf("the server %s did not continue the download from where it was", hostOf(f.Address(d)))}
+		}
+	case c == http.StatusRequestedRangeNotSatisfiable:
+		return now, false, misfit{answered}
+	case c >= 400 && c < 500 && c != http.StatusRequestTimeout && c != http.StatusTooManyRequests:
+		return now, false, permanent{answered}
+	default:
+		return now, false, answered
 	}
 
-	whole := sha256.New()
-	body := &counted{r: io.TeeReader(io.LimitReader(resp.Body, d.Bytes+1), whole), got: func(n int) {
-		quiet.Reset(stall)
-		f.mu.Lock()
-		f.now += int64(n)
-		f.mu.Unlock()
-	}}
+	var got atomic.Int64
+	if dropSlow {
+		done := make(chan struct{})
+		defer close(done)
+		go func() {
+			t := time.NewTicker(window)
+			defer t.Stop()
+			var last int64
+			for {
+				select {
+				case <-done:
+					return
+				case <-t.C:
+				}
+				// One that has brought nothing at all is left to Stall.
+				n := got.Load()
+				if n > 0 && n-last < least {
+					stop(slow{int64(float64(n-last) / window.Seconds() / 1000)})
+					return
+				}
+				last = n
+			}
+		}()
+	}
+	buf := make([]byte, 64<<10)
+	for {
+		n, rerr := resp.Body.Read(buf)
+		// One byte too many is kept, to show that the file is not the one.
+		if n = int(min(int64(n), d.Bytes+1-now)); n > 0 {
+			quiet.Reset(stall)
+			if _, err := part.WriteAt(buf[:n], now); err != nil {
+				return now, ignored, permanent{err} // a full disk
+			}
+			now += int64(n)
+			got.Add(int64(n))
+			f.arrived(min(now, d.Bytes))
+		}
+		switch {
+		case now >= d.Bytes && (now > d.Bytes || rerr != nil):
+			return now, ignored, nil
+		case rerr == io.EOF:
+			return now, ignored, fmt.Errorf("the download stopped after %d of %d bytes", now, d.Bytes)
+		case rerr != nil:
+			return now, ignored, rerr
+		}
+	}
+}
+
+// open stages the files that are in a download that has checked out.
+func (f *Fetcher) open(d Download, r io.Reader) (out []staged, err error) {
 	var files []File
 	for _, file := range f.Manifest.Files {
 		if file.Download == d.Name {
 			files = append(files, file)
 		}
 	}
-	// A wrong or damaged download shows itself as a bad tar as often as a bad
-	// checksum, so the body is read to the end and judged first.
-	unpacked := func() error {
-		if d.Kind == Plain {
-			s, err := f.stage(body, files[0])
-			if s.temp != "" {
-				out = append(out, s)
-			}
-			return err
+	if d.Kind == Plain {
+		s, err := f.stage(r, files[0])
+		if s.temp != "" {
+			out = append(out, s)
 		}
-		var r io.Reader = body
-		if d.Kind == TarGz {
-			z, err := gzip.NewReader(body)
-			if err != nil {
-				return err
-			}
-			r = z
-		}
-		return f.unpack(tar.NewReader(r), files, &out)
-	}()
-	var disk *fs.PathError
-	if errors.As(unpacked, &disk) {
-		return out, permanent{unpacked} // a full disk, a folder that cannot be written
-	}
-	if _, err := io.Copy(io.Discard, body); err != nil {
 		return out, err
 	}
-	switch {
-	case body.n < d.Bytes:
-		return out, fmt.Errorf("the download stopped after %d of %d bytes", body.n, d.Bytes)
-	case body.n > d.Bytes || hex.EncodeToString(whole.Sum(nil)) != d.SHA256:
-		return out, errors.New("what arrived is not the file this version of LiferCam expects (size or checksum differ)")
-	case unpacked != nil:
-		return out, unpacked
+	if d.Kind == TarGz {
+		z, err := gzip.NewReader(r)
+		if err != nil {
+			return nil, err
+		}
+		r = z
 	}
-	return out, nil
-}
-
-type counted struct {
-	r   io.Reader
-	n   int64
-	got func(int)
-}
-
-func (c *counted) Read(p []byte) (int, error) {
-	n, err := c.r.Read(p)
-	c.n += int64(n)
-	c.got(n)
-	return n, err
+	err = f.unpack(tar.NewReader(r), files, &out)
+	return out, err
 }
 
 // unpack stages every file of files out of the tar. Anything else in it, a

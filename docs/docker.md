@@ -79,6 +79,11 @@ the machine's internet address and that it is LiferCam asking
 `compose.yaml` copied from an older example does not pass the `.env` line on;
 use the setting there.
 
+A download that is slow or breaks off goes on from where it was, over a new
+connection. What has arrived is kept in the models folder as a `.fetch-` file,
+also when LiferCam is stopped, and the next start goes on from it. One that has
+not been touched for 6 hours is removed.
+
 If a file is missing and cannot be downloaded, the page says which and why,
 and LiferCam tries again every 10 minutes. It also notices files copied in
 while it waits.
