@@ -2,12 +2,13 @@
 
 **LiferCam Proxy** is a Home Assistant app (Home Assistant used to call apps
 add-ons). LiferCam itself keeps running where it is, for example in Docker on
-another machine ([docker.md](docker.md)). The app does two things:
+another machine ([docker.md](docker.md)). The app does three things:
 
 - shows LiferCam's page in Home Assistant's sidebar, behind Home Assistant's
   own sign-in;
 - puts LiferCam's [alert blueprint](home-assistant.md#a-ready-made-alert) into
-  Home Assistant.
+  Home Assistant;
+- makes [a tap on an alert](#a-tap-on-an-alert) open LiferCam there.
 
 It makes no automations. It is separate from the MQTT link that gives Home
 Assistant the birds ([home-assistant.md](home-assistant.md)); you can use
@@ -105,6 +106,26 @@ twice; the app only updates its own copy.
 
 Removing the app leaves the file and your automations.
 
+## A tap on an alert
+
+Home Assistant shows the app's page at `/app/<the app's id>`. The id begins
+with a part made from the repository's address, so the app asks the Supervisor
+for it at each start (`/addons/self/info`, which needs no extra permission) and
+writes `/app/<id>` into the installed blueprint as the default of **Tap
+opens**. If the Supervisor does not answer, the blueprint is installed with the
+field empty, the log says so, and the next start tries again.
+
+The phone then opens `/app/<id>` and the event's `path`, for example
+`/app/<id>/check`. Home Assistant loads LiferCam's first page and tells it the
+rest of the path; the page then goes there. It does so only from its first page,
+and once for each path in a browser tab, so that **Today** is never sent away.
+This has two limits, neither tried on a phone:
+
+- if LiferCam is already open on the phone, a tap may change Home Assistant's
+  address and leave the page where it is;
+- a second tap on an alert with the same address (**Check**, **Heard**) in the
+  same tab may stay on the first page.
+
 ## For maintainers
 
 The app is `lifercam_proxy/`, and `repository.yaml` makes this repository an app
@@ -132,6 +153,10 @@ Read 2026-12-31.
 | Accept only `172.30.32.2`; `X-Forwarded-Prefix` (trust it from 2026.12), `X-Ingress-Path` deprecated | <https://contributors.home-assistant.io/apps/guides/ingress/> |
 | Apps are on `172.30.32.0/23`; `supervisor` is `172.30.32.2`; `SUPERVISOR_TOKEN` | <https://contributors.home-assistant.io/apps/reference/environment/> |
 | `homeassistant_api`, `http://supervisor/core/api/`, the `Authorization: Bearer` header | <https://contributors.home-assistant.io/apps/guides/communication/> |
+| `/addons/self/<endpoint>` (`info` among them) needs no `hassio_api` or role | <https://contributors.home-assistant.io/apps/supervisor-api/>, source: <https://github.com/home-assistant/supervisor/blob/main/supervisor/api/middleware/security.py> (read 2027-01-01) |
+| `info` gives the app's `slug` | source: <https://github.com/home-assistant/supervisor/blob/main/supervisor/api/apps.py> (read 2027-01-01) |
+| The app panel at `/app/<slug>` gives the frame the rest of the path: `home-assistant/subscribe-properties`, `home-assistant/properties` | source: <https://github.com/home-assistant/frontend/blob/dev/src/panels/app/ha-panel-app.ts> (read 2027-01-01) |
+| `clickAction` (Android) and `url` (iOS) open a page; a relative address is of Home Assistant | <https://companion.home-assistant.io/docs/notifications/notifications-basic> (read 2027-01-01) |
 | `POST /api/services/<domain>/<service>` | <https://contributors.home-assistant.io/core/internals/rest-api/> |
 | Blueprints live in `<config>/blueprints/automation/`; reload automations after changing one | <https://www.home-assistant.io/docs/blueprint/tutorial/> |
 | Reloading automations reads blueprints again (`automation.reload`) | source: <https://github.com/home-assistant/core/blob/dev/homeassistant/components/automation/services.py> |
@@ -150,6 +175,7 @@ About Docker and nginx:
 
 Tried only with Docker standing in for Home Assistant, never with a real one:
 
+- a tap on an alert on a phone, and the app's page following the path;
 - installing the app from the repository, and building it there;
 - whether Home Assistant can add a **private** GitHub repository. The official
   page says any Git URL the device can reach works and says nothing about

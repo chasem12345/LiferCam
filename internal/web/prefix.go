@@ -112,9 +112,12 @@ type pageTmpl struct {
 	rooted map[string]*template.Template
 }
 
-// atFunc is the "at" of the templates.
+// atFunc is the "at" and "root" of the templates.
 func atFunc(root string) template.FuncMap {
-	return template.FuncMap{"at": func(address string) string { return under(root, address) }}
+	return template.FuncMap{
+		"at":   func(address string) string { return under(root, address) },
+		"root": func() string { return root },
+	}
 }
 
 // rootsKept bounds the copies, should a proxy ever send many prefixes.

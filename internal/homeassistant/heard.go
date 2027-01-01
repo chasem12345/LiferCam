@@ -73,6 +73,7 @@ type heardBird struct {
 	When       string  `json:"when"`
 	Sure       float64 `json:"sure"` // 0 to 1
 	OnList     bool    `json:"on_list"`
+	Path       string  `json:"path"` // as bird.Path
 }
 
 // noHeard is the state of Last heard when nothing has been heard.
@@ -84,7 +85,7 @@ func (s *session) heardBirdOf(h store.Heard) (heardBird, error) {
 		return heardBird{}, err
 	}
 	b := heardBird{SpeciesID: h.Species, Common: s.b.o.Names.Common(h.Species), Scientific: s.b.o.Names.Scientific(h.Species),
-		Camera: h.Camera, When: h.Start.In(s.b.o.Loc).Format(time.RFC3339), Sure: math.Round(h.P*1000) / 1000, OnList: len(seen) > 0}
+		Camera: h.Camera, When: h.Start.In(s.b.o.Loc).Format(time.RFC3339), Sure: math.Round(h.P*1000) / 1000, OnList: len(seen) > 0, Path: "/heard"}
 	if b.Common == "" {
 		b.Common = h.Species
 	}

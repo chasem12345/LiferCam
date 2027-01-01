@@ -251,7 +251,7 @@ func TestTheSoundPageStaysUnderThePrefixAndWithoutAnythingToHearSaysSo(t *testin
 	want(t, "prefixed", body, `data-live="`+ingress+`/sound/live"`, `data-state="`+ingress+`/sound/state"`,
 		`action="`+ingress+`/sound/save"`, `action="`+ingress+`/sound"`, `href="`+ingress+`/settings"`)
 	for _, m := range scriptPart.FindAllStringSubmatch(body, -1) {
-		if a := ownAddress.FindString(m[1]); a != "" {
+		if a := ownAddress.FindString(withoutPrefix(m[1], ingress)); a != "" {
 			t.Error("the script writes an address of its own:", a)
 		}
 	}

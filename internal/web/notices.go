@@ -11,7 +11,7 @@ import (
 	"lifercam/internal/notices"
 )
 
-var noticesTmpl = &pageTmpl{base: template.Must(template.New("notices").Funcs(atFunc("")).Funcs(template.FuncMap{"text": notices.Text, "label": textLabel}).Parse(head + `
+var noticesTmpl = &pageTmpl{base: template.Must(template.New("notices").Funcs(atFunc("")).Funcs(template.FuncMap{"text": notices.Text, "label": textLabel}).Parse(deepLinkTmpl + head + `
 <style>pre.licence { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; max-height: 60vh; overflow: auto; }
 .part p { margin: 2px 0; overflow-wrap: anywhere; }</style>
 <h1>Open-source notices</h1>

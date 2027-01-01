@@ -158,6 +158,8 @@ type bird struct {
 	When       string `json:"when"`
 	Seconds    int    `json:"seconds"`
 	OnList     bool   `json:"on_list"`
+	// Path is the page of LiferCam an alert about this opens, from its root.
+	Path       string `json:"path"`
 	VisitURL   string `json:"visit_url,omitempty"`
 	PictureURL string `json:"picture_url,omitempty"`
 }
@@ -165,7 +167,7 @@ type bird struct {
 func birdOf(e store.EffVisit, names Names, pageURL string, onList bool, loc *time.Location) bird {
 	b := bird{SpeciesID: e.Species, Common: names.Common(e.Species), Scientific: names.Scientific(e.Species),
 		Camera: e.Camera, When: e.Start.In(loc).Format(time.RFC3339),
-		Seconds: int(e.End.Sub(e.Start).Round(time.Second) / time.Second), OnList: onList}
+		Seconds: int(e.End.Sub(e.Start).Round(time.Second) / time.Second), OnList: onList, Path: store.VisitPath(e.Run, e.ID)}
 	if b.Common == "" {
 		b.Common = e.Species
 	}
@@ -190,6 +192,10 @@ func noBird() []byte { return []byte(`{"common_name":null}`) }
 func event(kind string, awayDays int, b bird, earlier [][]any) []byte {
 	m := fields(marshal(b))
 	m["event_type"], m["earlier"] = kind, earlier
+	// A new species waits for the owner's yes, which is given on Check.
+	if kind == EventNewSpecies {
+		m["path"] = "/check"
+	}
 	if kind == EventBack {
 		m["away_days"] = awayDays
 	}

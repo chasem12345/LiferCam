@@ -437,6 +437,14 @@ func TestAClosedVisitFiresItsEvent(t *testing.T) {
 		r.bridge.Visit(r.run, v)
 		eventually(t, "event "+c.kind, func() bool { return len(r.events()) == i+1 })
 		e := r.events()[i]
+		// A tap opens the visit, or Check for a new species.
+		path := store.VisitPath(r.run, v.ID)
+		if c.kind == "new_species" {
+			path = "/check"
+		}
+		if e["path"] != path {
+			t.Errorf("%s: path %v, want %s", c.species, e["path"], path)
+		}
 		if e["event_type"] != c.kind || e["species_id"] != c.species || e["away_days"] != c.away || e["on_list"] != (c.species != "jay") {
 			t.Errorf("%s: %v", c.species, e)
 		}

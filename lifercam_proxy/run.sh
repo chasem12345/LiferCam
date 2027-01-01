@@ -17,6 +17,21 @@ if ! printf '%s\n' "$url" | grep -Eq '^https?://([A-Za-z0-9]([A-Za-z0-9._-]*[A-Z
   exit 1
 fi
 
+# Home Assistant's address of this app's page is /app/ and the app's slug, which
+# the Supervisor knows. Writes the blueprint at $1 to $2 with that as the "Tap
+# opens" default, so a tap on an alert opens LiferCam. Fails when it cannot.
+fill_blueprint() {
+  # The token goes in on standard input, not on the command line.
+  slug=$(printf 'Authorization: Bearer %s\n' "${SUPERVISOR_TOKEN:-}" |
+    curl -sS -f -H @- --max-time 30 --retry 3 --retry-delay 5 --retry-all-errors \
+      http://supervisor/addons/self/info | jq -r '.data.slug // empty') || return 1
+  # Only what is safe in the YAML and in the sed below.
+  case $slug in
+    '' | *[!A-Za-z0-9._-]*) return 1 ;;
+  esac
+  sed "s|default: \"\" # LiferCam Proxy fills this line in|default: \"/app/$slug\"|" "$1" > "$2"
+}
+
 # The blueprint is the app's own copy, written over what is there on every
 # start. Nothing here may stop the proxy.
 install_blueprint() {
@@ -27,6 +42,11 @@ install_blueprint() {
   if [ ! -d "$config" ]; then
     say "alert blueprint not installed: Home Assistant's configuration folder is not there"
     return
+  fi
+  if fill_blueprint "$src" /tmp/lifercam_alert.yaml; then
+    src=/tmp/lifercam_alert.yaml
+  else
+    say "this app's id could not be asked for: the blueprint's \"Tap opens\" is left empty"
   fi
   if cmp -s "$src" "$dst"; then
     say "alert blueprint unchanged"

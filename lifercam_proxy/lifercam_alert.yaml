@@ -38,6 +38,16 @@ blueprint:
       default: notify.persistent_notification
       selector:
         text:
+    tap_opens:
+      name: Tap opens
+      description: >-
+        The address of the LiferCam page inside Home Assistant, for a tap on the
+        alert: /app/ and then the LiferCam Proxy app's id. The app fills this
+        in. Leave it empty without the app; a tap on an alert about a visit then
+        opens the visit at the page address set in LiferCam, if one is set.
+      default: "" # LiferCam Proxy fills this line in
+      selector:
+        text:
     title:
       name: Title
       description: The title of the notification.
@@ -167,6 +177,7 @@ variables:
   picture: !input picture
   picture_entity: !input picture_entity
   test_too: !input test_too
+  tap_opens: !input tap_opens
   kind: "{{ trigger.to_state.attributes.event_type }}"
   species: "{{ trigger.to_state.attributes.common_name }}"
   species_id: "{{ trigger.to_state.attributes.species_id }}"
@@ -214,6 +225,12 @@ conditions:
 
 actions:
   - variables:
+      # Where a tap on the notification goes, "" for nowhere of our own.
+      tap: >-
+        {%- set page = (tap_opens | default('', true) | string | trim).rstrip('/') %}
+        {%- if page %}{{ page }}{{ trigger.to_state.attributes.path | default('', true) }}
+        {%- elif kind in ['visit', 'new_species', 'back'] %}{{ trigger.to_state.attributes.visit_url | default('', true) }}
+        {%- endif %}
       message: >-
         {% if kind == 'test' %}Test alert from LiferCam: {{ species }}
         {%- elif kind == 'new_species' %}New at your feeder: {{ species }}
@@ -232,4 +249,6 @@ actions:
     data:
       title: !input title
       message: "{{ message }}"
-      data: "{{ {'image': image} if image else {} }}"
+      data: >-
+        {%- set more = {'image': image} if image else {} %}
+        {{- dict(more, clickAction=tap, url=tap) if tap else more }}

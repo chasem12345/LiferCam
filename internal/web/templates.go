@@ -124,7 +124,7 @@ select, input[type=password] { font: inherit; min-height: 44px; padding: 8px 12p
 const head = `<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 {{if .Refresh}}<meta http-equiv="refresh" content="20">{{end}}
-<title>{{.Title}}</title><style>` + css + `</style></head><body>
+<title>{{.Title}}</title><style>` + css + `</style>{{template "deeplink"}}</head><body>
 <nav class="tabs" aria-label="Sections"><span class="brand">LiferCam</span>
   <a href="{{at "/"}}"{{if eq .Active "today"}} class="on"{{end}}>Today</a>
   <a href="{{at "/live"}}"{{if eq .Active "live"}} class="on"{{end}}>Live</a>
@@ -144,7 +144,7 @@ var funcs = template.FuncMap{"plural": plural}
 
 func mk(name, text string) *pageTmpl {
 	t := template.New(name).Funcs(funcs).Funcs(atFunc(""))
-	return &pageTmpl{base: template.Must(template.Must(t.Parse(chartTmpl)).Parse(text))}
+	return &pageTmpl{base: template.Must(template.Must(template.Must(t.Parse(chartTmpl)).Parse(deepLinkTmpl)).Parse(text))}
 }
 
 const markForm = `<form method="post" action="{{at "/visit/mark"}}"><input type="hidden" name="run" value="{{.Run}}"><input type="hidden" name="id" value="{{.ID}}"><input type="hidden" name="next" value="{{.Next}}">`

@@ -78,7 +78,7 @@ func (s *session) testAlert() error {
 	m := map[string]any{
 		"event_type": EventTest, "species_id": "test", "common_name": "Test bird", "scientific_name": "",
 		"camera": "test", "when": s.b.o.Now().In(s.b.o.Loc).Format(time.RFC3339), "seconds": 0, "on_list": false,
-		"earlier": [][]any{},
+		"earlier": [][]any{}, "path": "/",
 	}
 	have := false
 	if f.Newest.Species != "" {

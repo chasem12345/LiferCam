@@ -84,7 +84,7 @@ func TestABirdHeardFiresOnceInTheQuietTime(t *testing.T) {
 	r.hear(r.run, "Back yard", "wren", noon)
 	e := r.saidN("bird_heard", 1)
 	for k, v := range map[string]any{"event_type": "first_heard", "species_id": "wren", "common_name": "Carolina Wren",
-		"scientific_name": "Sci Carolina Wren", "camera": "Back yard", "when": "2026-12-23T12:00:00Z", "sure": 0.877, "on_list": false} {
+		"scientific_name": "Sci Carolina Wren", "camera": "Back yard", "when": "2026-12-23T12:00:00Z", "sure": 0.877, "on_list": false, "path": "/heard"} {
 		if e[k] != v {
 			t.Errorf("%s is %v, want %v", k, e[k], v)
 		}

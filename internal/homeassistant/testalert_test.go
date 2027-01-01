@@ -45,7 +45,7 @@ func TestTheTestAlertIsOneMarkedEvent(t *testing.T) {
 	}
 	e := r.saidN("bird_visit", 1)
 	for k, v := range map[string]any{"event_type": "test", "species_id": "test", "common_name": "Test bird", "camera": "test",
-		"when": "2026-12-23T12:00:00Z", "on_list": false} {
+		"when": "2026-12-23T12:00:00Z", "on_list": false, "path": "/"} {
 		if e[k] != v {
 			t.Errorf("%s is %v, want %v", k, e[k], v)
 		}

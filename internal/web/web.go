@@ -122,6 +122,7 @@ func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", s.day)
 	mux.HandleFunc("GET /visit", s.visit)
+	mux.HandleFunc("GET /visit/{run}/{id}", s.visitPath)
 	mux.HandleFunc("POST /visit/mark", s.guard(s.visitMark))
 	mux.HandleFunc("POST /visit/clear", s.guard(s.visitClear))
 	mux.HandleFunc("POST /visit/keep", s.guard(s.visitKeep))

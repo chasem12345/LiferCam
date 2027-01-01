@@ -174,6 +174,15 @@ type crawler struct {
 	posts  map[string]postForm // one for each address a form posts to
 }
 
+// withoutPrefix takes out of a script the prefix written as it is (taplink.go):
+// that is no address of the script's own.
+func withoutPrefix(script, prefix string) string {
+	if prefix == "" {
+		return script
+	}
+	return strings.ReplaceAll(script, `"`+prefix+`"`, `""`)
+}
+
 // ref checks one address written on a page and queues it.
 func (c *crawler) ref(from *url.URL, address string) *url.URL {
 	c.t.Helper()
@@ -238,7 +247,7 @@ func (c *crawler) read(at *url.URL, kind, body string) {
 			c.t.Errorf("%s was cut short", at)
 		}
 		for _, m := range scriptPart.FindAllStringSubmatch(body, -1) {
-			if a := ownAddress.FindString(m[1]); a != "" {
+			if a := ownAddress.FindString(withoutPrefix(m[1], c.prefix)); a != "" {
 				c.t.Errorf("%s: a script writes an address of its own: %s", at, a)
 			}
 		}
@@ -493,7 +502,8 @@ func TestTheScriptsBuildAddressesFromWhatThePageGaveThem(t *testing.T) {
 	}
 }
 
-// Under a prefix a page is the same as without one, but for the prefix.
+// Under a prefix a page is the same as without one, but for the prefix and the
+// script that asks Home Assistant for the path (taplink.go).
 func TestThePrefixIsTheOnlyDifference(t *testing.T) {
 	s, f := fullServer(t)
 	plain := httptest.NewServer(s.Handler())
@@ -502,7 +512,7 @@ func TestThePrefixIsTheOnlyDifference(t *testing.T) {
 	for _, p := range []string{"/", f.visitPage1, "/check", "/list", "/species?id=card", "/settings", "/live", "/summary", "/heard?day=2026-12-23"} {
 		_, a := get(t, plain, p)
 		_, b := get(t, front, ingress+p)
-		if a != strings.ReplaceAll(b, ingress, "") || strings.Contains(a, "hassio") || !strings.Contains(b, ingress+"/check") {
+		if a != strings.ReplaceAll(deepScript.ReplaceAllString(b, ""), ingress, "") || strings.Contains(a, "hassio") || !strings.Contains(b, ingress+"/check") {
 			t.Errorf("%s differs by more than the prefix", p)
 		}
 	}

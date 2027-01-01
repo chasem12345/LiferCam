@@ -60,6 +60,10 @@ Birds are heard only while LiferCam listens (see [sound.md](sound.md)). A
 heard bird joins no list: one that was never seen has no species sensor. A
 species you ruled out at the feeder is left out.
 
+Last bird, Last heard and both events also have `path`: the page of LiferCam
+an alert about it opens, such as `/heard`, or `/check` for a `new_species`
+event. It is counted from LiferCam's first page.
+
 `earlier` lists the events already sent today for the same species, each as
 `[seconds ago, event type, camera]`. The alert blueprint uses it for its quiet
 time.
@@ -119,10 +123,20 @@ and one for another person's.
 | What to alert on | New species, back after a week or more, every visit, first heard, every heard bird. The heard choices do nothing without the Bird heard event. |
 | Cameras | Camera names as LiferCam has them. Empty means all. |
 | Species to skip | Common names or species ids, one in each box. |
+| Tap opens | Where a tap on the notification goes: Home Assistant's address of the LiferCam page, `/app/<id>`. The [LiferCam Proxy app](home-assistant-app.md#a-tap-on-an-alert) fills it in. Without the app, leave it empty. |
 | Quiet time per species | Minutes. No second alert for a species within it, whether it was seen or heard, except a species new at the feeder. 30 to start with. |
 | Picture | The Last bird picture through Home Assistant, the picture on the LiferCam page, or none. |
 | Last bird picture | `image.lifercam_last_bird_picture`, for the first choice above. |
 | Also alert on test events | Whether the test button sets this automation off. |
+
+### A tap on the alert
+
+With **Tap opens** filled in, a tap opens LiferCam inside Home Assistant: the
+visit, **Check** for a new species, **Heard** for sound. With it empty, a tap on
+an alert about a visit opens the visit at **Address of the LiferCam page**, if
+you set one; the phone must be able to reach that address. Otherwise the tap
+does what the Home Assistant app does by itself. This has not been tried on a
+phone.
 
 ### The picture
 
