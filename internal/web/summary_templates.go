@@ -1,8 +1,8 @@
 package web
 
-// The Settings card for the exact location, put under "Where the feeder is".
-const whereTmpl = `{{define "whereExactly"}}{{if .Shown}}<section class="card">
-  <h2>Where exactly</h2>
+// The exact location, a part of the "Where the feeder is" card on Settings.
+const whereTmpl = `{{define "whereExactly"}}{{if .Shown}}<div class="sub">
+  <h3>Where exactly</h3>
   <form method="post" action="{{at "/settings/where"}}" class="stack" autocomplete="off"><input type="hidden" name="next" value="/settings">
     <label for="latitude">Latitude (optional)</label>
     <input id="latitude" type="text" name="latitude" value="{{.Latitude}}" placeholder="36.154" inputmode="text">
@@ -12,7 +12,7 @@ const whereTmpl = `{{define "whereExactly"}}{{if .Shown}}<section class="card">
     <div class="dim">It is kept on this box only and never sent anywhere. Anyone who can open this page can read it. Left empty, the middle of your state is used.</div>
     <button>Save the location</button>
   </form>
-</section>{{end}}{{end}}`
+</div>{{end}}{{end}}`
 
 var summaryTmpl = mk("summary", head+`
 <style>

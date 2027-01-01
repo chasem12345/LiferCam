@@ -1,11 +1,17 @@
 package web
 
+// The Settings page is two columns on a wide screen: the left one for what
+// LiferCam connects to (cameras, microphones, Home Assistant, this box), the
+// right one for the birds and what is kept. Each column is its own stack, so a
+// tall card never leaves a hole beside a short one. On a narrow screen the two
+// stacks melt into one and the "order" on each card sets the reading order.
 var settingsTmpl = mk("settings", noBoxTmpl+whereTmpl+head+`
 <h1>Settings</h1>
 {{if .Off}}<p>This copy only shows earlier days, so there is nothing to set up here.</p>{{else}}
 {{if .Done}}<div class="banner" role="status"><span>{{.Done}}</span></div>{{end}}
-<div class="cols">
-<section class="card">
+<div class="settings">
+<div class="side">
+<section class="card" style="order:1">
   <div class="cardhead"><h2>Cameras</h2><a class="btn primary" href="{{at "/settings/camera"}}">Add a camera</a></div>
   {{if .Only}}<p class="dim">This copy was started to watch only {{.Only}}.</p>{{end}}
   {{range .Cameras}}<div class="cam">
@@ -27,29 +33,7 @@ var settingsTmpl = mk("settings", noBoxTmpl+whereTmpl+head+`
   {{else}}<p>No camera yet. Add one to start seeing birds.</p>{{end}}
 </section>
 
-<div class="stack" style="gap:16px">
-<section class="card">
-  <h2>Where the feeder is</h2>
-  {{if .Place.PackMissing}}<p class="problem">The file of bird lists (places.pack) in the models folder is missing or cannot be read, so only Somewhere else can be chosen.</p>{{end}}
-  <form method="post" action="{{at "/settings/place"}}" class="stack"><input type="hidden" name="next" value="/settings">
-    <label for="place">Country and state or province</label>
-    <select id="place" name="place">
-      <option value=""{{if eq .Place.Current ""}} selected{{end}}>Somewhere else</option>
-      {{range .Place.Groups}}<optgroup label="{{.Name}}">{{range .Choices}}<option value="{{.Value}}"{{if eq .Value $.Place.Current}} selected{{end}}>{{.Name}}</option>{{end}}</optgroup>{{end}}
-    </select>
-    <button>Save the place</button>
-  </form>
-  <p>{{.PlaceLine}}</p>
-  <p class="dim">Only the country and state are used to name birds. LiferCam never needs your address.</p>
-  {{if .Place.Credit}}<details><summary class="linkish">Where the bird lists come from</summary>
-    {{range .Place.Credit}}<p class="dim">{{.}}</p>{{end}}
-    {{if .Place.LicenseURL}}<p class="dim">Licence: <a href="{{.Place.LicenseURL}}" rel="noreferrer">{{.Place.LicenseURL}}</a></p>{{end}}
-  </details>{{end}}
-</section>
-{{template "whereExactly" .Where}}
-</div>
-
-<section class="card">
+<section class="card" style="order:4">
   <h2>Sound</h2>
   <form method="post" action="{{at "/settings/sound"}}" class="stack"><input type="hidden" name="next" value="/settings">
     <label class="switch"><input type="checkbox" name="listen" value="on"{{if .SoundOn}} checked{{end}}> Listen for birds</label>
@@ -59,8 +43,11 @@ var settingsTmpl = mk("settings", noBoxTmpl+whereTmpl+head+`
     <div class="dim">The other model needs its own files in the models folder. A bird that is unlikely here has to be heard twice within 10 minutes before it is listed.</div>
     <button>Save sound</button>
   </form>
-  {{range .Sound}}<p>{{.}}</p>{{end}}
+  {{if or .Sound .Tune}}<div class="sub">
+  {{range .Sound}}<p class="status">{{.}}</p>{{end}}
   {{if .Tune}}<p><a class="btn" href="{{at "/sound"}}">Listen and tune</a></p>{{end}}
+  </div>{{end}}
+  <div class="sub">
   <div class="cardhead"><h3>Microphones</h3><a class="btn" href="{{at "/settings/mic"}}">Add a microphone</a></div>
   {{range .Mics}}<div class="cam">
     <div class="camtext">
@@ -74,68 +61,10 @@ var settingsTmpl = mk("settings", noBoxTmpl+whereTmpl+head+`
       </details></div>
   </div>
   {{else}}<p class="dim">No separate microphone. A camera's own microphone is used through the camera.</p>{{end}}
+  </div>
 </section>
 
-<section class="card">
-  <h2>About the birds</h2>
-  <form method="post" action="{{at "/settings/about"}}" class="stack"><input type="hidden" name="next" value="/settings">
-    <label class="switch"><input type="checkbox" name="speciesinfo" value="on"{{if .AboutOn}} checked{{end}}> Get a text and photos about each bird</label>
-    <div class="dim">When you open a bird's page for the first time, LiferCam asks Wikipedia and iNaturalist for a short text and photos of that species. They see the species' name and this box's internet address. Nothing about your feeder, your pictures or your visits is sent. What comes back is kept on this box.</div>
-    <div class="dim">The photo files come from iNaturalist's store on Amazon's servers, which sees the same address. When off, nothing is asked; what was fetched before is still shown.</div>
-    <button>Save this</button>
-  </form>
-</section>
-
-<section class="card">
-  <h2>Naming</h2>
-  <p><b>Ask me before a new species counts</b><br><span class="dim">Always on. It waits on the Check page until you say yes.</span></p>
-  <form method="post" action="{{at "/settings/naming"}}" class="stack"><input type="hidden" name="next" value="/settings">
-    <label for="sure">Name a bird only when this sure</label>
-    <select id="sure" name="sure">{{range .Sure}}<option value="{{.Value}}"{{if .On}} selected{{end}}>{{.Text}}</option>{{end}}</select>
-    <div class="dim">Below this it is listed as not named, with its best guess.</div>
-    <label for="gap">One visit ends after the bird is gone for</label>
-    <select id="gap" name="gap">{{range .Gap}}<option value="{{.Value}}"{{if .On}} selected{{end}}>{{.Text}}</option>{{end}}</select>
-    <div class="dim">A hop out of view shorter than this stays the same visit. Saving starts the cameras again.</div>
-    <button>Save naming</button>
-  </form>
-</section>
-
-<section class="card">
-  <h2>Keeping</h2>
-  <form method="post" action="{{at "/settings/keeping"}}" class="stack"><input type="hidden" name="next" value="/settings">
-    <label for="days">Keep pictures for</label>
-    <select id="days" name="days">{{range .Keep}}<option value="{{.Value}}"{{if .On}} selected{{end}}>{{.Text}}</option>{{end}}</select>
-    <div class="dim">Older pictures are cleared for good, but each visit's best picture is kept unless the choice below clears it.</div>
-    <label for="unnamed">Keep pictures of birds that were not named for</label>
-    <select id="unnamed" name="unnamed">{{range .Unnamed}}<option value="{{.Value}}"{{if .On}} selected{{end}}>{{.Text}}</option>{{end}}</select>
-    <div class="dim">After this many days every picture and the clip of a bird with no name are cleared, the best picture too.</div>
-    <div class="dim">A visit you keep for good, and the first and newest visit of each species, lose nothing.</div>
-    <div class="dim">A bird left unnamed because it was never recorded in your state keeps all its pictures until you answer on Check.</div>
-    <button>Save keeping</button>
-  </form>
-  {{if .Space}}<p>{{.Space}}</p>{{end}}
-  <p>Pictures and the database are kept in <code style="overflow-wrap:anywhere">{{.Folder}}</code>. {{.Database}}</p>
-  <p class="dim">The folder is chosen when the program is started (<code>-data</code>, or the volume in the Compose file).</p>
-  <form method="post" action="{{at "/settings/clips"}}" class="stack"><input type="hidden" name="next" value="/settings">
-    <label class="switch"><input type="checkbox" name="clips" value="on"{{if .ClipsOn}} checked{{end}}> Save a video clip of each visit</label>
-    <div class="dim">A clip is up to about 30 seconds from the camera's large stream, with sound, a few MB to a few tens of MB each. A camera with only one stream makes no clips.</div>
-    <label for="room">Clips may use up to</label>
-    <select id="room" name="room">{{range .ClipRoom}}<option value="{{.Value}}"{{if .On}} selected{{end}}>{{.Text}}</option>{{end}}</select>
-    <div class="dim">When clips need more, the oldest go first. Kept clips are not cleared, but they count.</div>
-    <label for="clipdays">Keep clips for</label>
-    <select id="clipdays" name="clipdays">{{range .ClipDays}}<option value="{{.Value}}"{{if .On}} selected{{end}}>{{.Text}}</option>{{end}}</select>
-    <label for="clipfolder">Folder for clips (leave empty to keep them with the pictures)</label>
-    {{if .ClipFolderFixed}}<input id="clipfolder" type="text" value="{{.ClipFolder}}" disabled>
-    <div class="dim">The folder was chosen when the program was started (<code>-clip-folder</code>).</div>
-    {{else}}<input id="clipfolder" type="text" name="folder" value="{{.ClipFolder}}" autocapitalize="none" spellcheck="false">
-    <div class="dim">The folder must already exist and be mounted on this machine (in Docker, in the container). Clips saved before stay where they are.</div>{{end}}
-    {{if .ClipFolderAway}}<div class="dim">LiferCam cannot reach that folder now. New clips are kept with the pictures until it can.</div>{{end}}
-    <button>Save clips</button>
-  </form>
-  {{if .ClipSpace}}<p>{{.ClipSpace}}</p>{{end}}
-</section>
-
-<section class="card" id="homeassistant">
+<section class="card" id="homeassistant" style="order:7">
   <h2>Home Assistant</h2>
   <p>{{.HA.Line}}</p>
   <form method="post" action="{{at "/settings/homeassistant"}}" class="stack" autocomplete="off"><input type="hidden" name="next" value="/settings">
@@ -163,28 +92,112 @@ var settingsTmpl = mk("settings", noBoxTmpl+whereTmpl+head+`
     {{if .HA.ProxyFromFixed}}<input id="ha-proxy" type="text" value="{{.HA.ProxyFrom}}" disabled>
     <div class="dim">Set by -proxy-from when LiferCam was started.</div>{{else}}<input id="ha-proxy" type="text" name="proxyfrom" value="{{.HA.ProxyFrom}}" placeholder="192.168.1.5" autocapitalize="none" spellcheck="false">
     <div class="dim">Its IP address, so that the LiferCam Proxy app can show this page in Home Assistant.</div>{{end}}
-    <button>Save Home Assistant</button>
-    <button formaction="{{at "/settings/homeassistant/test"}}">Test</button>
+    <div class="btns"><button>Save Home Assistant</button>
+    <button formaction="{{at "/settings/homeassistant/test"}}">Test</button></div>
     {{if .HA.Result}}<p role="status"><b>{{.HA.Result}}</b></p>{{end}}
   </form>
-  <form method="post" action="{{at "/settings/homeassistant/testalert"}}" class="stack"><input type="hidden" name="next" value="/settings">
+  <form method="post" action="{{at "/settings/homeassistant/testalert"}}" class="stack sub"><input type="hidden" name="next" value="/settings">
     <div class="dim">See your alert fire without waiting for a bird. This sends one event, marked as a test, using the saved settings.</div>
     <button>Send a test alert</button>
   </form>
 </section>
 
-<section class="card">
+<section class="card" style="order:8">
   <h2>This box</h2>
-
   {{range .Behind}}<p class="problem">The box is falling behind on {{.}}: pictures are being dropped.</p>{{end}}
   <table>{{range .Box}}<tr><td>{{.Name}}</td><td>{{.Value}}</td></tr>{{end}}</table>
-  <form method="post" action="{{at "/settings/log"}}" class="stack"><input type="hidden" name="next" value="/settings">
+  <form method="post" action="{{at "/settings/log"}}" class="stack sub"><input type="hidden" name="next" value="/settings">
     <label for="loglevel">How much the program writes in its log</label>
     <select id="loglevel" name="level">{{range .Log}}<option value="{{.Value}}"{{if .On}} selected{{end}}>{{.Text}}</option>{{end}}</select>
     <div class="dim">Choose Everything only while you look for a fault, then set it back: it makes the log much longer. Camera passwords are never written.</div>
     <button>Save the log setting</button>
   </form>
 </section>
+</div>
+
+<div class="side">
+<section class="card" style="order:2">
+  <h2>Where the feeder is</h2>
+  {{if .Place.PackMissing}}<p class="problem">The file of bird lists (places.pack) in the models folder is missing or cannot be read, so only Somewhere else can be chosen.</p>{{end}}
+  <form method="post" action="{{at "/settings/place"}}" class="stack"><input type="hidden" name="next" value="/settings">
+    <label for="place">Country and state or province</label>
+    <select id="place" name="place">
+      <option value=""{{if eq .Place.Current ""}} selected{{end}}>Somewhere else</option>
+      {{range .Place.Groups}}<optgroup label="{{.Name}}">{{range .Choices}}<option value="{{.Value}}"{{if eq .Value $.Place.Current}} selected{{end}}>{{.Name}}</option>{{end}}</optgroup>{{end}}
+    </select>
+    <button>Save the place</button>
+  </form>
+  <p>{{.PlaceLine}}</p>
+  <p class="dim">Only the country and state are used to name birds. LiferCam never needs your address.</p>
+  {{if .Place.Credit}}<details><summary class="linkish">Where the bird lists come from</summary>
+    {{range .Place.Credit}}<p class="dim">{{.}}</p>{{end}}
+    {{if .Place.LicenseURL}}<p class="dim">Licence: <a href="{{.Place.LicenseURL}}" rel="noreferrer">{{.Place.LicenseURL}}</a></p>{{end}}
+  </details>{{end}}
+  {{template "whereExactly" .Where}}
+</section>
+
+<section class="card" style="order:3">
+  <h2>Naming</h2>
+  <p><b>Ask me before a new species counts</b><br><span class="dim">Always on. It waits on the Check page until you say yes.</span></p>
+  <form method="post" action="{{at "/settings/naming"}}" class="stack"><input type="hidden" name="next" value="/settings">
+    <label for="sure">Name a bird only when this sure</label>
+    <select id="sure" name="sure">{{range .Sure}}<option value="{{.Value}}"{{if .On}} selected{{end}}>{{.Text}}</option>{{end}}</select>
+    <div class="dim">Below this it is listed as not named, with its best guess.</div>
+    <label for="gap">One visit ends after the bird is gone for</label>
+    <select id="gap" name="gap">{{range .Gap}}<option value="{{.Value}}"{{if .On}} selected{{end}}>{{.Text}}</option>{{end}}</select>
+    <div class="dim">A hop out of view shorter than this stays the same visit. Saving starts the cameras again.</div>
+    <button>Save naming</button>
+  </form>
+</section>
+
+<section class="card" style="order:5">
+  <h2>About the birds</h2>
+  <form method="post" action="{{at "/settings/about"}}" class="stack"><input type="hidden" name="next" value="/settings">
+    <label class="switch"><input type="checkbox" name="speciesinfo" value="on"{{if .AboutOn}} checked{{end}}> Get a text and photos about each bird</label>
+    <div class="dim">When you open a bird's page for the first time, LiferCam asks Wikipedia and iNaturalist for a short text and photos of that species. They see the species' name and this box's internet address. Nothing about your feeder, your pictures or your visits is sent. What comes back is kept on this box.</div>
+    <div class="dim">The photo files come from iNaturalist's store on Amazon's servers, which sees the same address. When off, nothing is asked; what was fetched before is still shown.</div>
+    <button>Save this</button>
+  </form>
+</section>
+
+<section class="card" style="order:6">
+  <h2>Keeping</h2>
+  <form method="post" action="{{at "/settings/keeping"}}" class="stack"><input type="hidden" name="next" value="/settings">
+    <label for="days">Keep pictures for</label>
+    <select id="days" name="days">{{range .Keep}}<option value="{{.Value}}"{{if .On}} selected{{end}}>{{.Text}}</option>{{end}}</select>
+    <div class="dim">Older pictures are cleared for good, but each visit's best picture is kept unless the choice below clears it.</div>
+    <label for="unnamed">Keep pictures of birds that were not named for</label>
+    <select id="unnamed" name="unnamed">{{range .Unnamed}}<option value="{{.Value}}"{{if .On}} selected{{end}}>{{.Text}}</option>{{end}}</select>
+    <div class="dim">After this many days every picture and the clip of a bird with no name are cleared, the best picture too.</div>
+    <div class="dim">A visit you keep for good, and the first and newest visit of each species, lose nothing.</div>
+    <div class="dim">A bird left unnamed because it was never recorded in your state keeps all its pictures until you answer on Check.</div>
+    <button>Save keeping</button>
+  </form>
+  {{if .Space}}<p>{{.Space}}</p>{{end}}
+  <p>Pictures and the database are kept in <code style="overflow-wrap:anywhere">{{.Folder}}</code>. {{.Database}}</p>
+  <p class="dim">The folder is chosen when the program is started (<code>-data</code>, or the volume in the Compose file).</p>
+  <div class="sub">
+  <h3>Video clips</h3>
+  <form method="post" action="{{at "/settings/clips"}}" class="stack"><input type="hidden" name="next" value="/settings">
+    <label class="switch"><input type="checkbox" name="clips" value="on"{{if .ClipsOn}} checked{{end}}> Save a video clip of each visit</label>
+    <div class="dim">A clip is up to about 30 seconds from the camera's large stream, with sound, a few MB to a few tens of MB each. A camera with only one stream makes no clips.</div>
+    <label for="room">Clips may use up to</label>
+    <select id="room" name="room">{{range .ClipRoom}}<option value="{{.Value}}"{{if .On}} selected{{end}}>{{.Text}}</option>{{end}}</select>
+    <div class="dim">When clips need more, the oldest go first. Kept clips are not cleared, but they count.</div>
+    <label for="clipdays">Keep clips for</label>
+    <select id="clipdays" name="clipdays">{{range .ClipDays}}<option value="{{.Value}}"{{if .On}} selected{{end}}>{{.Text}}</option>{{end}}</select>
+    <label for="clipfolder">Folder for clips (leave empty to keep them with the pictures)</label>
+    {{if .ClipFolderFixed}}<input id="clipfolder" type="text" value="{{.ClipFolder}}" disabled>
+    <div class="dim">The folder was chosen when the program was started (<code>-clip-folder</code>).</div>
+    {{else}}<input id="clipfolder" type="text" name="folder" value="{{.ClipFolder}}" autocapitalize="none" spellcheck="false">
+    <div class="dim">The folder must already exist and be mounted on this machine (in Docker, in the container). Clips saved before stay where they are.</div>{{end}}
+    {{if .ClipFolderAway}}<div class="dim">LiferCam cannot reach that folder now. New clips are kept with the pictures until it can.</div>{{end}}
+    <button>Save clips</button>
+  </form>
+  {{if .ClipSpace}}<p>{{.ClipSpace}}</p>{{end}}
+  </div>
+</section>
+</div>
 </div>{{end}}
 <p><a href="{{at "/notices"}}">Open-source notices</a></p>
 {{with .About}}<p class="dim">{{.}}</p>{{end}}
