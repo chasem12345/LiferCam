@@ -385,6 +385,8 @@ func TestACameraOffAtStartDoesNotStopTheOthers(t *testing.T) {
 	src := h.next()
 	h.send(src, 3, false)
 	eventually(t, "the yard is watching", func() bool { return h.health("yard").State == Watching })
+	// The feeder's failed start may be told a moment after the yard is up.
+	eventually(t, "the feeder's failure is told", func() bool { return h.health("feeder").Failure != "" })
 	if got := h.health("feeder"); got.State == Watching || got.Failure == "" {
 		t.Errorf("feeder: %+v", got)
 	}

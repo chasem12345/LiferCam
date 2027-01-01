@@ -51,7 +51,9 @@ func TestTheExactLocationIsSavedAndReadBack(t *testing.T) {
 	if err := os.WriteFile(path, []byte(`{"latitude": 136.5, "longitude": 2}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := Load(path, false); err == nil || strings.Contains(err.Error(), "136") {
+	// "136.5", not "136": the message names the file, whose temporary folder has
+	// random digits in it.
+	if _, err := Load(path, false); err == nil || strings.Contains(err.Error(), "136.5") {
 		t.Errorf("a bad location in the file: %v", err)
 	}
 }
