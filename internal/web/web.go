@@ -83,6 +83,8 @@ type Server struct {
 	Pictures *keep.Meter
 	// Live is behind the Live page; nil when this copy watches no camera.
 	Live Live
+	// Sound is behind the Sound page; nil when this copy listens to nothing.
+	Sound SoundDesk
 
 	clipDisk clipDisk // clipdisk.go
 
@@ -141,6 +143,7 @@ func (s *Server) Handler() http.Handler {
 	s.bulkRoutes(mux)
 	s.setupRoutes(mux)
 	s.liveRoutes(mux)
+	s.soundRoutes(mux)
 	s.heardRoutes(mux)
 	s.summaryRoutes(mux)
 	s.labelRoutes(mux)

@@ -12,6 +12,7 @@ package setup
 import (
 	"context"
 	"errors"
+	"io"
 	"io/fs"
 	"log/slog"
 	"net/netip"
@@ -30,6 +31,7 @@ import (
 	"lifercam/internal/homeassistant"
 	"lifercam/internal/listen"
 	"lifercam/internal/pipeline"
+	"lifercam/internal/sound"
 	"lifercam/internal/web"
 )
 
@@ -69,6 +71,12 @@ type Sound interface {
 	// SetModel changes the model listened with, by its soundModel word.
 	SetModel(name string)
 	Status() listen.Status
+	// SetFilters replaces the sound filter of every source, by name.
+	SetFilters(map[string]config.SoundFilter)
+	// Watch gives a source's sound to a person listening on the page.
+	Watch(ctx context.Context, cam listen.Camera) (io.ReadCloser, error)
+	// Recent is what was heard on a source lately.
+	Recent(name string) []sound.Run
 }
 
 // Prober looks at a camera without starting to watch it.
@@ -204,6 +212,9 @@ func (s *Setup) use(c *config.Config) {
 	s.cfg = *c
 	s.mu.Unlock()
 	s.naming.Store(&naming{c.NameMin, c.VisitGapSeconds})
+	if s.o.Sound != nil {
+		s.o.Sound.SetFilters(soundFilters(c))
+	}
 	if s.o.ClipStore != nil {
 		s.o.ClipStore.SetClipFolder(s.clipFolder(c))
 	}

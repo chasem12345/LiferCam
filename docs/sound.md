@@ -122,6 +122,39 @@ copy started with `-camera` listens to that camera only, and to no microphone.
 A visit's page shows what its own camera heard; what a microphone hears is on
 Today and the Heard page.
 
+## The Sound page: listen and tune
+
+**Listen and tune** on the Settings page, under **Sound** (`/sound`), plays one
+camera or microphone and draws its spectrogram (0 to 16 kHz, linear, the last 20
+seconds), with its level, its background level and the birds heard while the
+page is open (a name appears once that stretch of song has ended). **As it
+arrives** and **As the model hears it** switch between the sound with and
+without the filter. Press **Start** first: a browser plays nothing without it.
+Two people may listen to one source at a time.
+
+The page hears what the program already reads. A source that is not being
+listened to (switched off, or the model files are missing) is opened for as long
+as the page plays it.
+
+Each source has three settings, `soundFilter` in `lifercam.json`:
+
+```json
+"mics": [{ "name": "yard", "url": "rtsp://...", "soundFilter": { "highpassHz": 200, "lowpassHz": 10000, "denoise": 1 } }]
+```
+
+- `highpassHz` cuts what is lower (100, 150, 200, 300, 500 or 800 on the page),
+- `lowpassHz` cuts what is higher (8000, 10000 or 12000),
+- `denoise` takes away steady noise by spectral subtraction (1 light, 2
+  medium, 3 strong). The sound comes out 32 ms late and it needs a few seconds
+  to learn the noise.
+
+All three start off: filters like these were measured to lose birds on a test
+feeder, and can make the model name birds that are not there. **Try** changes
+only what the page plays; **Save for this source** also changes what the model
+hears, within a few seconds and without starting the camera again. The
+recordings kept of heard birds stay as the sound arrived. The list of birds
+heard over the following days is the real test.
+
 ## A bird that is unlikely here has to be heard twice
 
 LiferCam's own rule, for both models (`sound.OneOff`). Each gives a passing
@@ -300,7 +333,11 @@ More flags, for measuring:
   two rules above: `sound.HeardHere`, `sound.HeardFloor`). With it a species'
   floor is never under 0.5, whatever `-floor` says.
 - `-filter "highpass=f=150"` puts an ffmpeg `-af` chain before the resampling
-  to 32 kHz mono. The live program applies no filter.
+  to 32 kHz mono. The live program uses no ffmpeg filter.
+- `-highpass 200 -lowpass 10000 -denoise 1` applies the Sound page's filter
+  (the same code as the live program, `internal/soundfilter`) before scoring,
+  so a saved recording can be scored with and without. Takes effect with
+  `-noise` too.
 - `-windows out.jsonl` writes one line a window: its times, peak, the model's
   time and the best `-windows-top` species with p and the floor each needs, so
   two runs can be compared window by window.
@@ -340,7 +377,8 @@ go run ./tools/birdnet3map -labels BirdNET+_V3.0_Global_12K_Labels.csv \
 
 ## Tests
 
-`go test ./internal/sound ./internal/listen ./cmd/lcsound` needs no model.
+`go test ./internal/sound ./internal/soundfilter ./internal/listen ./cmd/lcsound`
+needs no model.
 `./internal/soundclip` tests the picture without anything, and the recording and
 cleaning when ffmpeg is installed.
 With `-places`, `lcsound` also applies the one-off rule, file by file: a held

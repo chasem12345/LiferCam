@@ -59,6 +59,7 @@ var settingsTmpl = mk("settings", whereTmpl+head+`
     <button>Save sound</button>
   </form>
   {{range .Sound}}<p>{{.}}</p>{{end}}
+  {{if .Tune}}<p><a class="btn" href="{{at "/sound"}}">Listen and tune</a></p>{{end}}
   <div class="cardhead"><h3>Microphones</h3><a class="btn" href="{{at "/settings/mic"}}">Add a microphone</a></div>
   {{range .Mics}}<div class="cam">
     <div class="camtext">

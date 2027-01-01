@@ -22,6 +22,8 @@ type Mic struct {
 	Transport string `json:"transport,omitempty"`
 	// Deaf says the microphone is not listened to ("listen": false).
 	Deaf Deaf `json:"listen,omitempty"`
+	// Filter cleans up its sound before it is listened to (soundfilter.go).
+	Filter SoundFilter `json:"soundFilter,omitzero"`
 }
 
 // Listens says whether the microphone is listened to.

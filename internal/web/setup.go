@@ -355,6 +355,7 @@ type settingsData struct {
 	ClipFolderFixed bool
 	ClipFolderAway  bool
 	SoundOn         bool
+	Tune            bool     // there is a Sound page to go to
 	Sound           []string // the status lines under the switch
 	Models          []option // the models sound can be named with
 	Box             []row
@@ -428,6 +429,7 @@ func (s *Server) fillSettings(d *settingsData, done string) {
 	d.Space = s.spaceLine()
 	d.Folder, d.Database = s.Store.Folder(), "The database takes "+keep.Size(s.Store.DatabaseBytes())+"."
 	d.SoundOn, d.Sound = o.Sound.On, soundLines(o.Sound)
+	d.Tune = s.Sound != nil
 	d.Models = soundModels(o.Sound.Model)
 	d.AboutOn = o.SpeciesInfo
 	d.Log = logChoices(o.LogLevel)

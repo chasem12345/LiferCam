@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"flag"
 	"math"
 	"os"
 	"os/exec"
@@ -11,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"lifercam/internal/config"
 	"lifercam/internal/sound"
 )
 
@@ -166,5 +168,27 @@ func TestAFilterChainWorksOnTheSoundBeforeItIsResampled(t *testing.T) {
 	}
 	if args := ffmpegArgs("a.wav", "highpass=f=150"); !slices.Contains(args, "highpass=f=150,aresample=32000,aformat=sample_fmts=s16:channel_layouts=mono") {
 		t.Fatal(args)
+	}
+}
+
+func TestTheFilterFlagsParseAndFilterBeforeScoring(t *testing.T) {
+	var o options
+	fs := flag.NewFlagSet("lcsound", flag.ContinueOnError)
+	define(fs, &o)
+	if err := fs.Parse([]string{"-highpass", "300", "-lowpass", "10000", "-denoise", "2", "a.wav"}); err != nil {
+		t.Fatal(err)
+	}
+	want := config.SoundFilter{HighpassHz: 300, LowpassHz: 10000, Denoise: 2}
+	if o.clean != want || o.clean.Check() != nil || fs.Arg(0) != "a.wav" {
+		t.Fatalf("%+v %v", o.clean, fs.Args())
+	}
+	hum := make([]float32, sound.SampleRate)
+	for i := range hum {
+		hum[i] = float32(0.5 * math.Sin(2*math.Pi*50*float64(i)/sound.SampleRate))
+	}
+	var got float32
+	feed := cleaned(config.SoundFilter{HighpassHz: 300}, func(x []float32) error { got = sound.Peak(x[len(x)/2:]); return nil })
+	if err := feed(hum); err != nil || got > 0.02 {
+		t.Fatalf("50 Hz peaks at %v after the high-pass: %v", got, err)
 	}
 }

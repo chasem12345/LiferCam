@@ -82,3 +82,50 @@ func TestNamesAndAddressesOfMicsAreChecked(t *testing.T) {
 		}
 	}
 }
+
+func TestTheSoundFilterIsSavedAndReadAndAFileWithoutItGainsNone(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "lifercam.json")
+	write := func(s string) {
+		if err := os.WriteFile(path, []byte(s), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(`{"cameras":[{"name":"feeder","url":"rtsp://a/b"}],"mics":[{"name":"yard","url":"rtsp://c/d"}]}`)
+	c, err := Load(path, false)
+	if err != nil || !c.Cameras[0].Filter.Off() || !c.Mics[0].Filter.Off() {
+		t.Fatal(c, err)
+	}
+	if err := Save(path, c); err != nil {
+		t.Fatal(err)
+	}
+	if raw, _ := os.ReadFile(path); strings.Contains(string(raw), "soundFilter") {
+		t.Fatalf("a file without the key gained it:\n%s", raw)
+	}
+	c.Cameras[0].Filter = SoundFilter{HighpassHz: 300, Denoise: 1}
+	c.Mics[0].Filter = SoundFilter{LowpassHz: 8000}
+	if err := Save(path, c); err != nil {
+		t.Fatal(err)
+	}
+	raw, _ := os.ReadFile(path)
+	if !strings.Contains(string(raw), `"soundFilter"`) || strings.Contains(string(raw), `"lowpassHz": 0`) {
+		t.Fatalf("%s", raw)
+	}
+	again, err := Load(path, false)
+	if err != nil || again.Cameras[0].Filter != c.Cameras[0].Filter || again.Mics[0].Filter != c.Mics[0].Filter {
+		t.Fatal(again, err)
+	}
+	// A hand-written value within reason is kept; nonsense is refused.
+	write(`{"cameras":[{"name":"feeder","url":"rtsp://a/b","soundFilter":{"highpassHz":250}}]}`)
+	if c, err := Load(path, false); err != nil || c.Cameras[0].Filter.HighpassHz != 250 {
+		t.Fatal(c, err)
+	}
+	for _, bad := range []string{`{"highpassHz":-1}`, `{"highpassHz":9000}`, `{"lowpassHz":100}`, `{"denoise":4}`} {
+		for _, file := range []string{`{"cameras":[{"name":"f","url":"rtsp://u:s3cret@a/b","soundFilter":` + bad + `}]}`,
+			`{"mics":[{"name":"f","url":"rtsp://u:s3cret@a/b","soundFilter":` + bad + `}]}`} {
+			write(file)
+			if _, err := Load(path, false); err == nil || strings.Contains(err.Error(), "s3cret") {
+				t.Errorf("%s: %v", bad, err)
+			}
+		}
+	}
+}

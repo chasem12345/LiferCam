@@ -25,6 +25,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"lifercam/internal/config"
 	"lifercam/internal/sound"
 )
 
@@ -161,6 +162,10 @@ type Options struct {
 	// Reload how long after a failed load the next is tried (10 min), and Idle
 	// how long the model stays in memory with no camera (30 s).
 	Recheck, Reload, Idle time.Duration
+	// Linger is how long a stream opened for the page stays after its last
+	// listener left (3 s), and ViewGrace how long an ear is waited for before
+	// one is opened (5 s).
+	Linger, ViewGrace time.Duration
 	// Waiting is how many windows of one camera may wait for the worker (4, of
 	// Perch's length: a model with a shorter step may have as many more as fit
 	// in the same time).
@@ -212,6 +217,17 @@ type Hub struct {
 
 	keep chan kept     // nil when no sound is kept
 	kept chan struct{} // closed when what was queued has been written
+
+	// The sources' filters and newest runs, under mu.
+	filters map[string]config.SoundFilter
+	recent  map[string][]sound.Run
+
+	// The page's listeners (watch.go). tapMu may be held while mu is taken,
+	// never the other way round.
+	tapMu        sync.Mutex
+	taps         map[string]*tap
+	viewersEnded bool
+	feeders      sync.WaitGroup
 }
 
 // New makes a Hub and starts its worker. It loads nothing until there is sound
@@ -236,6 +252,8 @@ func New(o Options) *Hub {
 	def(&o.Recheck, 30*time.Second)
 	def(&o.Reload, 10*time.Minute)
 	def(&o.Idle, 30*time.Second)
+	def(&o.Linger, 3*time.Second)
+	def(&o.ViewGrace, 5*time.Second)
 	if o.Waiting <= 0 {
 		o.Waiting = 4
 	}
@@ -244,6 +262,7 @@ func New(o Options) *Hub {
 	}
 	h := &Hub{o: o, on: o.On, wake: make(chan struct{}, 1), stop: make(chan struct{}), done: make(chan struct{}),
 		count: map[string]*counters{}, shared: map[string]*Shared{}, changed: make(chan struct{}),
+		taps: map[string]*tap{}, recent: map[string][]sound.Run{},
 		spec: Spec{Name: o.Name, Dir: o.Dir, Files: o.Files, Shape: o.Shape, Load: o.Load}.filled(), oneOff: map[string]*sound.OneOff{}}
 	h.hop.Store(int64(h.spec.Shape.Hop))
 	if o.Keep != nil {
@@ -350,6 +369,7 @@ func (h *Hub) Status() Status {
 // to call more than once.
 func (h *Hub) Close() {
 	h.once.Do(func() {
+		h.EndViewers()
 		h.mu.Lock()
 		h.closed = true
 		ears := slices.Clone(h.ears)
@@ -530,6 +550,7 @@ func (h *Hub) save(e *Ear, runs []sound.Run) {
 	}
 	// Those released are saved again, ahead of what released them; their sound
 	// was kept when they were first saved.
+	h.remember(e.cam.Name, append(slices.Clone(released), runs...))
 	err := h.o.Save(e.cam.Name, append(released, runs...))
 	if err != nil {
 		h.o.Log.Error("what was heard could not be saved", "camera", e.cam.Name, "error", err)

@@ -106,5 +106,6 @@ func CheckAreas(list []core.Area) ([]core.Area, error) {
 // read as each bird is named and do not count.
 func (c Camera) SameStreams(o Camera) bool {
 	c.Areas, o.Areas = "", ""
+	c.Filter, o.Filter = SoundFilter{}, SoundFilter{} // applied by the listening, live
 	return c == o
 }

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 
+	"lifercam/internal/config"
 	"lifercam/internal/sound"
 )
 
@@ -14,18 +15,21 @@ const noiseTones = 15
 // noise reports what is in a recording's quietest tenth (sound.Noise). The
 // file is decoded twice: once for the level of each second, once for the
 // spectrum of the quiet ones.
-func noise(ctx context.Context, path, filter string, out io.Writer) error {
+func noise(ctx context.Context, path, filter string, clean config.SoundFilter, out io.Writer) error {
 	var levels sound.Levels
-	if err := decode(ctx, path, filter, func(x []float32) error { levels.Add(x); return nil }); err != nil {
+	if err := decode(ctx, path, filter, cleaned(clean, func(x []float32) error { levels.Add(x); return nil })); err != nil {
 		return err
 	}
 	n := levels.Noise()
-	if err := decode(ctx, path, filter, func(x []float32) error { n.Add(x); return nil }); err != nil {
+	if err := decode(ctx, path, filter, cleaned(clean, func(x []float32) error { n.Add(x); return nil })); err != nil {
 		return err
 	}
 	fmt.Fprintf(out, "\n%s\n", path)
 	if filter != "" {
 		fmt.Fprintf(out, "filter: %s\n", filter)
+	}
+	if !clean.Off() {
+		fmt.Fprintln(out, cleanLine(clean))
 	}
 	fmt.Fprintf(out, "%d whole seconds, %d silent (gaps, left out); the quietest %d are measured\n", n.Seconds, n.Silent, n.Quiet)
 	fmt.Fprintf(out, "level (dBFS, mean square): quiet seconds up to %.1f, median second %.1f, loudest %.1f\n", n.QuietDB, n.MedianDB, n.LoudDB)

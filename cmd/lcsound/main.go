@@ -3,10 +3,10 @@
 // internal/sound). It is a bench tool: the live program listens by itself
 // (internal/listen). docs/sound.md says what the numbers mean.
 //
-//	lcsound -models DIR [-model perch|birdnet3] [-filter CHAIN] [-threads N] [-floor 0.5] [-top 5] [-names FILE]
+//	lcsound -models DIR [-model perch|birdnet3] [-filter CHAIN] [-highpass HZ] [-lowpass HZ] [-denoise 0..3] [-threads N] [-floor 0.5] [-top 5] [-names FILE]
 //	        [-places PACK -labels DIR -country US [-state US-OK] -month 12] [-allow FILE] [-quiet PEAK]
 //	        [-csv OUT] [-windows OUT.jsonl [-windows-top 5]] file...
-//	lcsound -noise [-filter CHAIN] file...
+//	lcsound -noise [-filter CHAIN] [-highpass HZ] [-lowpass HZ] [-denoise 0..3] file...
 //
 // Each file is decoded by ffmpeg to 32 kHz mono and read as a stream, so a
 // long recording is never held in memory whole.
@@ -32,7 +32,9 @@ import (
 	"time"
 
 	"lifercam/internal/birdid"
+	"lifercam/internal/config"
 	"lifercam/internal/sound"
+	"lifercam/internal/soundfilter"
 )
 
 // csvMin is the lowest p written to the -csv file.
@@ -47,33 +49,22 @@ type options struct {
 	places, labels, country, state string
 	month, windowsTop              int
 	noise                          bool
+	// clean is the live program's filter (internal/soundfilter).
+	clean config.SoundFilter
 }
 
-const usage = "usage: lcsound -models DIR [-model perch|birdnet3] [-filter CHAIN] [-threads N] [-floor 0.5] [-top 5] [-names FILE] " +
+const usage = "usage: lcsound -models DIR [-model perch|birdnet3] [-filter CHAIN] [-highpass HZ] [-lowpass HZ] [-denoise 0..3] [-threads N] [-floor 0.5] [-top 5] [-names FILE] " +
 	"[-places PACK -labels DIR -country CC [-state CC-SS] -month M] [-allow FILE] [-quiet PEAK] [-csv OUT] [-windows OUT.jsonl] file...\n" +
-	"       lcsound -noise [-filter CHAIN] file..."
+	"       lcsound -noise [-filter CHAIN] [-highpass HZ] [-lowpass HZ] [-denoise 0..3] file..."
 
 func main() {
 	var o options
-	flag.StringVar(&o.models, "models", "", "folder with the sound model files")
-	flag.IntVar(&o.threads, "threads", 1, "threads one model run may use")
-	flag.Float64Var(&o.floor, "floor", sound.DefaultFloor, "p from which a species counts as heard")
-	flag.IntVar(&o.top, "top", 5, "also list each file's N best species, heard or not (0 lists none)")
-	flag.StringVar(&o.namesFile, "names", "", "names file (bird_names_v2026.json)")
-	flag.StringVar(&o.allowFile, "allow", "", "file of allowed species ids, one a line; all others are dropped")
-	flag.Float64Var(&o.quiet, "quiet", 0, "measurement option: skip windows whose peak (0 to 1) is below this; 0 scores all")
-	flag.StringVar(&o.csvFile, "csv", "", "write every window's species with p >= 0.1 to this file")
-	flag.StringVar(&o.model, "model", "perch", "perch or birdnet3 (BirdNET+ V3.0, Apache-2.0); -models is that model's folder")
-	flag.StringVar(&o.filter, "filter", "", "ffmpeg -af chain applied to the sound before it is resampled to 32 kHz mono")
-	flag.StringVar(&o.windowsFile, "windows", "", "write every window's best species to this file, one JSON line a window")
-	flag.IntVar(&o.windowsTop, "windows-top", 5, "species per window in the -windows file")
-	flag.StringVar(&o.places, "places", "", "place pack (places.pack): filter by the place as the live program does")
-	flag.StringVar(&o.labels, "labels", "", "with -places: folder of the picture model's labels")
-	flag.StringVar(&o.country, "country", "", "with -places: country, for example US")
-	flag.StringVar(&o.state, "state", "", "with -places: state, for example US-OK")
-	flag.IntVar(&o.month, "month", 0, "with -places: month, 1 to 12")
-	flag.BoolVar(&o.noise, "noise", false, "measure each file's noise instead of naming birds")
+	define(flag.CommandLine, &o)
 	flag.Parse()
+	if err := o.clean.Check(); err != nil {
+		fmt.Fprintln(os.Stderr, "lcsound:", err)
+		os.Exit(2)
+	}
 	if flag.NArg() == 0 || (!o.noise && (o.models == "" || o.floor <= 0 || o.floor > 1 || (o.model != "perch" && o.model != "birdnet3"))) {
 		fmt.Fprintln(os.Stderr, usage)
 		os.Exit(2)
@@ -84,7 +75,7 @@ func main() {
 	if o.noise {
 		do = func(ctx context.Context, o options, files []string, out io.Writer) error {
 			for _, path := range files {
-				if err := noise(ctx, path, o.filter, out); err != nil {
+				if err := noise(ctx, path, o.filter, o.clean, out); err != nil {
 					return fmt.Errorf("%s: %w", path, err)
 				}
 			}
@@ -95,6 +86,31 @@ func main() {
 		fmt.Fprintln(os.Stderr, "lcsound:", err)
 		os.Exit(1)
 	}
+}
+
+// define declares the flags on fs.
+func define(fs *flag.FlagSet, o *options) {
+	fs.StringVar(&o.models, "models", "", "folder with the sound model files")
+	fs.IntVar(&o.threads, "threads", 1, "threads one model run may use")
+	fs.Float64Var(&o.floor, "floor", sound.DefaultFloor, "p from which a species counts as heard")
+	fs.IntVar(&o.top, "top", 5, "also list each file's N best species, heard or not (0 lists none)")
+	fs.StringVar(&o.namesFile, "names", "", "names file (bird_names_v2026.json)")
+	fs.StringVar(&o.allowFile, "allow", "", "file of allowed species ids, one a line; all others are dropped")
+	fs.Float64Var(&o.quiet, "quiet", 0, "measurement option: skip windows whose peak (0 to 1) is below this; 0 scores all")
+	fs.StringVar(&o.csvFile, "csv", "", "write every window's species with p >= 0.1 to this file")
+	fs.StringVar(&o.model, "model", "perch", "perch or birdnet3 (BirdNET+ V3.0, Apache-2.0); -models is that model's folder")
+	fs.StringVar(&o.filter, "filter", "", "ffmpeg -af chain applied to the sound before it is resampled to 32 kHz mono")
+	fs.StringVar(&o.windowsFile, "windows", "", "write every window's best species to this file, one JSON line a window")
+	fs.IntVar(&o.windowsTop, "windows-top", 5, "species per window in the -windows file")
+	fs.StringVar(&o.places, "places", "", "place pack (places.pack): filter by the place as the live program does")
+	fs.StringVar(&o.labels, "labels", "", "with -places: folder of the picture model's labels")
+	fs.StringVar(&o.country, "country", "", "with -places: country, for example US")
+	fs.StringVar(&o.state, "state", "", "with -places: state, for example US-OK")
+	fs.IntVar(&o.month, "month", 0, "with -places: month, 1 to 12")
+	fs.BoolVar(&o.noise, "noise", false, "measure each file's noise instead of naming birds")
+	fs.IntVar(&o.clean.HighpassHz, "highpass", 0, "the live program's high-pass in Hz, applied before scoring; 0 is off")
+	fs.IntVar(&o.clean.LowpassHz, "lowpass", 0, "the live program's low-pass in Hz; 0 is off")
+	fs.IntVar(&o.clean.Denoise, "denoise", 0, "the live program's noise removal: 0 off, 1 light, 2 medium, 3 strong")
 }
 
 // tool is what the files of one run share.
@@ -162,6 +178,9 @@ func run(ctx context.Context, o options, files []string, out io.Writer) (err err
 	}
 	if o.filter != "" {
 		fmt.Fprintf(out, "filter: %s\n", o.filter)
+	}
+	if !o.clean.Off() {
+		fmt.Fprintln(out, cleanLine(o.clean))
 	}
 	if o.windowsFile != "" {
 		f, err := os.Create(o.windowsFile)
@@ -255,12 +274,12 @@ func (t *tool) file(ctx context.Context, path string) error {
 
 	var runs []sound.Run
 	total := 0
-	err := decode(ctx, path, t.o.filter, func(samples []float32) error {
+	err := decode(ctx, path, t.o.filter, cleaned(t.o.clean, func(samples []float32) error {
 		total += len(samples)
 		closed, err := l.Feed(ctx, samples, time.Time{})
 		runs = append(runs, closed...)
 		return err
-	})
+	}))
 	if err != nil {
 		return err
 	}
@@ -378,6 +397,20 @@ func (t *tool) label(id string) string {
 		return fmt.Sprintf("%s  %s (%s)", id, c, t.names.Scientific(id))
 	}
 	return id
+}
+
+// cleaned puts the live program's filter, with a state of its own, before
+// feed.
+func cleaned(f config.SoundFilter, feed func([]float32) error) func([]float32) error {
+	chain := soundfilter.New(f)
+	return func(x []float32) error {
+		chain.Apply(x)
+		return feed(x)
+	}
+}
+
+func cleanLine(f config.SoundFilter) string {
+	return fmt.Sprintf("sound filter: highpass %d Hz, lowpass %d Hz, denoise %d (0 is off)", f.HighpassHz, f.LowpassHz, f.Denoise)
 }
 
 // ffmpegArgs decodes a local file's sound the way LiferList does: 32 kHz,

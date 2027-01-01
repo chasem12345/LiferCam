@@ -15,6 +15,7 @@ import (
 	"lifercam/internal/child"
 	"lifercam/internal/config"
 	"lifercam/internal/sound"
+	"lifercam/internal/soundfilter"
 )
 
 // Ear listens to one camera or microphone.
@@ -37,6 +38,9 @@ type Ear struct {
 	lost     bool // sound was passed over: end its runs before the next
 
 	sounds runSound // the newest sound, to keep what is heard (clips.go)
+
+	// The reader's alone.
+	filter *soundfilter.Chain // of the source's sound, nil for none
 }
 
 // Open starts listening to a camera. It does not wait for anything. hide takes
@@ -299,16 +303,20 @@ func (e *Ear) readFrom(r io.Reader, heard func()) {
 	if o.Keep != nil {
 		e.sounds.ring.cutHere() // what was read before is another stream's
 	}
+	e.filter.Reset()
+	var whole wholeSamples // for the page's listeners
 	missed, _ := r.(interface{ passedOver() bool })
 	for {
 		n, err := r.Read(buf)
 		if n > 0 {
 			if missed != nil && missed.passedOver() {
 				pcm, gap = pcm[:0], true
+				e.filter.Reset()
 				if o.Keep != nil {
 					e.sounds.ring.cutHere()
 				}
 			}
+			e.h.publish(e.cam.Name, whole.take(buf[:n]), true)
 			now := time.Now()
 			heard()
 			switch {
@@ -316,6 +324,7 @@ func (e *Ear) readFrom(r io.Reader, heard func()) {
 				e.set(Listening, "")
 			case now.Sub(last) > o.GapAfter:
 				pcm, gap = pcm[:0], true
+				e.filter.Reset()
 				if o.Keep != nil {
 					e.sounds.ring.cutHere()
 				}
@@ -329,7 +338,14 @@ func (e *Ear) readFrom(r io.Reader, heard func()) {
 				if o.Keep != nil {
 					end = e.sounds.ring.add(pcm[:hopBytes])
 				}
-				e.h.push(e, item{samples: sound.FromPCM16(make([]float32, 0, hopBytes/2), pcm[:hopBytes]), at: now.Add(-after), gap: gap, end: end})
+				// The model hears the sound through the source's filter; what is kept
+				// of a heard bird is the sound as it came.
+				if f := e.h.filterOf(e.cam.Name); f != e.filter.Settings() {
+					e.filter = soundfilter.New(f)
+				}
+				samples := sound.FromPCM16(make([]float32, 0, hopBytes/2), pcm[:hopBytes])
+				e.filter.Apply(samples)
+				e.h.push(e, item{samples: samples, at: now.Add(-after), gap: gap, end: end})
 				gap = false
 				pcm = pcm[:copy(pcm, pcm[hopBytes:])]
 			}

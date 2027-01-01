@@ -49,6 +49,9 @@ type Camera struct {
 	// Deaf says the camera's sound is not listened to ("listen": false;
 	// mics.go).
 	Deaf Deaf `json:"listen,omitempty"`
+	// Filter cleans up the camera's sound before it is listened to
+	// (soundfilter.go); the zero value is all off.
+	Filter SoundFilter `json:"soundFilter,omitzero"`
 }
 
 // Config is the whole settings file. Paths may start with "~/".
@@ -339,6 +342,9 @@ func Load(path string, missingOK bool) (*Config, error) {
 			return nil, fmt.Errorf("the settings file %s names the camera %q twice", path, cam.Name)
 		}
 		seen[cam.Name] = true
+		if err := cam.Filter.Check(); err != nil {
+			return nil, fmt.Errorf("the settings file %s, under the soundFilter of camera %q: %w", path, cam.Name, err)
+		}
 		if _, err := CheckAreas(cam.Areas.List()); err != nil {
 			return nil, fmt.Errorf("the settings file %s, under the areas of camera %q: %w", path, cam.Name, err)
 		}
@@ -362,6 +368,9 @@ func Load(path string, missingOK bool) (*Config, error) {
 	for i, mic := range c.Mics {
 		if mic.Name == "" {
 			return nil, fmt.Errorf("the settings file %s has a microphone with no name", path)
+		}
+		if err := mic.Filter.Check(); err != nil {
+			return nil, fmt.Errorf("the settings file %s, under the soundFilter of microphone %q: %w", path, mic.Name, err)
 		}
 		taken := func(name string) bool { return strings.EqualFold(name, mic.Name) }
 		if slices.ContainsFunc(c.Cameras, func(cam Camera) bool { return taken(cam.Name) }) ||

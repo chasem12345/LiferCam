@@ -97,7 +97,8 @@ Model files that are missing from the models folder are downloaded first
   and microphones are listened to ([docs/sound.md](docs/sound.md)).
 - **Sound:** listen for birds or not, and which model names what is heard
   (`soundModel`: `perch`, the default, or `birdnet3`;
-  [docs/sound.md](docs/sound.md)).
+  [docs/sound.md](docs/sound.md)). **Listen and tune** plays a source with its
+  spectrogram and sets its filters, which start off.
 - **Where the feeder is:** country and state or province from `places.pack`,
   or somewhere else. Saving it clears a `counts` setting.
 - **Where exactly:** latitude and longitude, optional, for sunrise and sunset

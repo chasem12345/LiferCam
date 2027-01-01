@@ -784,12 +784,13 @@ func run() error {
 
 	snk := sink{st, runID}
 	var (
-		statuses  func() []pipeline.Status // each camera's figures
-		finished  <-chan struct{}          // closes when there is nothing more to wait for (set by startCams in a replay)
-		endCams   = func() {}              // stops the cameras and lets them finish what they hold
-		errs      []error
-		startCams = func() {}
-		keepDays  func() int // how long extra pictures are kept, in a live run
+		statuses   func() []pipeline.Status // each camera's figures
+		finished   <-chan struct{}          // closes when there is nothing more to wait for (set by startCams in a replay)
+		endCams    = func() {}              // stops the cameras and lets them finish what they hold
+		errs       []error
+		startCams  = func() {}
+		endViewers = func() {} // ends what listens on the Sound page
+		keepDays   func() int  // how long extra pictures are kept, in a live run
 		// keepUnnamed is the days for birds that were not named, in a live run.
 		keepUnnamed func() int
 		keepClips   func() (maxGB float64, days int)
@@ -817,6 +818,7 @@ func run() error {
 		first := spec(cfg.SoundModel)
 		ears := listen.New(listen.Options{Name: first.Name, Dir: first.Dir, Files: first.Files, Shape: first.Shape, Load: first.Load, On: cfg.Sound, Unlikely: wh.Unlikely, Allow: wh.HeardHere, FloorFor: wh.HeardFloor, Save: hassHeard(hass, runID, saveHeard(st, runID)), Keep: keepSound(st, runID), Log: log})
 		defer ears.Close()
+		endViewers = ears.EndViewers
 		bx = box.New(box.Deps{
 			Open: func(ctx context.Context, cam config.Camera) (box.Frames, error) {
 				rate := cam.FPS
@@ -889,6 +891,7 @@ func run() error {
 		sup = setup.New(setup.Options{Path: *cfgPath, Config: &fromFile, Box: bx, Place: wh, Sound: soundLink{ears, spec, files.soundNote}, Only: *camName, Log: log,
 			HomeAssistant: hassLink{hass}, SpeciesInfo: info, LogLevel: &level, ClipStore: st, ClipFolderFlag: flagFolder, ProxyFromFlag: flagProxy})
 		naming, srv.Setup, srv.ProxyFrom = sup.Naming, sup, sup.ProxyFrom
+		srv.Sound = sup
 		areas = sup.CameraAreas
 		keepDays, keepUnnamed = sup.KeepPictureDays, sup.KeepUnnamedDays
 		keepClips = func() (float64, int) {
@@ -964,7 +967,8 @@ func run() error {
 	if err := serve(); err != nil {
 		return err
 	}
-	defer page.down() // first of all at the end, while what it shows is still there
+	defer page.down()  // first of all at the end, while what it shows is still there
+	defer endViewers() // the streams of the Sound page end before that
 
 	if mode == "live" {
 		go wh.follow(ctx, time.Now, 10*time.Minute, log)

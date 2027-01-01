@@ -42,10 +42,12 @@ func (b *Box) ApplyMics(mics []config.Mic) {
 			wanted = append(wanted, m)
 		}
 	}
+	// A change of the sound filter alone is applied by the listening, live.
+	key := func(m config.Mic) config.Mic { m.Filter = config.SoundFilter{}; return m }
 	kept := map[config.Mic]*micEar{}
 	for _, m := range running {
-		if slices.Contains(wanted, m.cfg) {
-			kept[m.cfg] = m
+		if slices.ContainsFunc(wanted, func(w config.Mic) bool { return key(w) == key(m.cfg) }) {
+			kept[key(m.cfg)] = m
 			continue
 		}
 		m.ear.Close()
@@ -53,7 +55,7 @@ func (b *Box) ApplyMics(mics []config.Mic) {
 	}
 	var next []*micEar
 	for _, cfg := range wanted {
-		if m := kept[cfg]; m != nil {
+		if m := kept[key(cfg)]; m != nil {
 			next = append(next, m)
 			continue
 		}
