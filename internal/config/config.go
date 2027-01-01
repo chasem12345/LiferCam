@@ -141,6 +141,10 @@ type Config struct {
 	// (files in the sound-birdnet3 folder; docs/sound.md).
 	SoundModel string `json:"soundModel"`
 
+	// FetchModels downloads the model files that are missing (on unless turned
+	// off; internal/models). Load sets true when the file does not say.
+	FetchModels bool `json:"fetchModels"`
+
 	// SpeciesInfo fetches a short text and reference photos about a species the
 	// first time its page is opened (on unless turned off). Load sets true when
 	// the file does not say.
@@ -264,7 +268,7 @@ func Load(path string, missingOK bool) (*Config, error) {
 		path = DefaultPath
 	}
 	path = Expand(path)
-	c := &Config{Sound: true, SpeciesInfo: true}
+	c := &Config{Sound: true, SpeciesInfo: true, FetchModels: true}
 	raw, err := os.ReadFile(path)
 	switch {
 	case errors.Is(err, os.ErrNotExist) && missingOK:

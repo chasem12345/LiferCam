@@ -168,6 +168,8 @@ func listening(v SoundView) *statusListening {
 	}
 	switch {
 	case !v.On:
+	case v.Missing && v.Fetch != "":
+		out.Problem = v.Fetch
 	case v.Missing:
 		out.Problem = "the sound files are not in the models folder"
 	case v.Broken:

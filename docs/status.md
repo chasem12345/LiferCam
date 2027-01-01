@@ -52,6 +52,10 @@ latitude and longitude. It does hold the names you gave your cameras.
 | `homeAssistant` | There only when Home Assistant is turned on. |
 | `run`, `status`, `health` | Each camera's detailed figures, for finding a fault. Their contents may change between versions. |
 
+While the model files are being downloaded, or are missing, the answer is only
+`version`, `started` and `models`: `state` (`downloading`, `missing` or
+`loading`), `downloadedBytes`, `totalBytes` and `problem`.
+
 A part that cannot be read is left out. A copy that only shows earlier days
 (`-serve-only`) has no `cameras`, `listening`, `homeAssistant` or `limits`.
 

@@ -72,7 +72,10 @@ lcfinders -a yolox_s.onnx -asize 640 -b other.onnx -bsize 416 a.mkv   # compare 
 
 A live run needs no settings file: start `lifercam`, open the page and go to
 **Settings**. The first save makes the file (at `-config`, or the default path).
-The models and the names file must already be in place.
+Model files that are missing from the models folder are downloaded first
+(about 480 MB from GitHub, checked against checksums built into the program;
+[docs/docker.md](docs/docker.md), "The model files"), also by
+`lifercam -fetch-models`.
 
 - **Cameras:** pick the brand and type the camera's address, user name and
   password; **Test the camera** looks at both streams and takes one picture.

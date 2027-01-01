@@ -2,6 +2,7 @@
 #
 #   cp compose.example.yaml compose.yaml
 #   cp .env.example .env
+#   mkdir -p config data models
 #   docker compose up -d --build
 #
 # compose.yaml and .env are yours: git ignores them, so a `git pull` never
@@ -23,6 +24,11 @@ services:
     environment:
       # A day on the page is a day in this time zone.
       TZ: "${TZ:-America/Chicago}"
+      # Model files that are missing are downloaded (docs/docker.md); "off"
+      # stops that. The two addresses are for a fork or a mirror.
+      LIFERCAM_FETCH_MODELS: "${LIFERCAM_FETCH_MODELS:-}"
+      LIFERCAM_MODELS_URL: "${LIFERCAM_MODELS_URL:-}"
+      LIFERCAM_YOLOX_URL: "${LIFERCAM_YOLOX_URL:-}"
     ports:
       - "${LIFERCAM_PORT:-8090}:8090"
     volumes:
@@ -30,8 +36,9 @@ services:
       - "${LIFERCAM_CONFIG_DIR:-./config}:/config"
       # The database, the pictures, and a few minutes of the large stream.
       - "${LIFERCAM_DATA_DIR:-./data}:/data"
-      # The model files, copied here once. Never written to.
-      - "${LIFERCAM_MODELS_DIR:-./models}:/models:ro"
+      # The model files. LiferCam downloads the ones that are missing here.
+      # With every file copied here by hand, ":ro" may be added.
+      - "${LIFERCAM_MODELS_DIR:-./models}:/models"
       # Optional: video clips in a folder of their own, on another drive or a
       # share. Then set "Folder for clips" to /clips on the Settings page. See
       # "Keeping clips on another drive or a network share" in docs/docker.md.

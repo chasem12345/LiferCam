@@ -15,8 +15,6 @@ import (
 	"fmt"
 	"image"
 	"log/slog"
-	"net"
-	"net/http"
 	"net/netip"
 	"os"
 	"os/signal"
@@ -157,6 +155,17 @@ func soundSpec(name, models, edition string, card bool, log *slog.Logger) listen
 type soundLink struct {
 	*listen.Hub
 	spec func(name string) listen.Spec
+	// fetch says how fetching the sound files stands.
+	fetch func() string
+}
+
+// Status adds that to how listening is going.
+func (l soundLink) Status() listen.Status {
+	st := l.Hub.Status()
+	if l.fetch != nil {
+		st.Fetch = l.fetch()
+	}
+	return st
 }
 
 func (l soundLink) SetModel(name string) { l.Hub.SetModel(l.spec(name)) }
@@ -358,6 +367,7 @@ func run() error {
 		namesFile  = flag.String("names", "", "the bird names file (default from the settings; with -models, the bird_names file in that folder when there is one)")
 		hostNames  = flag.String("hosts", "", "more names the page may be opened by, comma separated (next to the settings' hosts)")
 		proxyFrom  = flag.String("proxy-from", "", "the IP address of the Home Assistant machine, for its LiferCam Proxy app: requests from it may show the page under a path (default from the settings; others are answered as always)")
+		fetchOnly  = flag.Bool("fetch-models", false, "download the model files that are missing or differ, check them all, and stop")
 		healthOnly = flag.Bool("health", false, "ask the running program's page on this machine whether it answers (with -listen when it is not 127.0.0.1:8090), and stop: for Docker's health check")
 	)
 	flag.Parse()
@@ -414,11 +424,6 @@ func run() error {
 		if cfg.Places == filepath.Join(was, "places.pack") {
 			cfg.Places = filepath.Join(cfg.Models, "places.pack")
 		}
-		if _, err := os.Stat(cfg.Names); err != nil && *namesFile == "" {
-			if found, _ := filepath.Glob(filepath.Join(cfg.Models, "bird_names_*.json")); len(found) > 0 {
-				cfg.Names = found[len(found)-1]
-			}
-		}
 	}
 	// The flag, unlike the setting, holds for as long as the program runs.
 	flagProxy := ""
@@ -444,6 +449,45 @@ func run() error {
 			cfg.Hosts = append(cfg.Hosts, h)
 		}
 	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	// The model files first: everything below reads them. A copy that only
+	// shows earlier days fetches nothing.
+	files, err := newModelFiles(cfg, *namesFile, *findModel, log)
+	if err != nil {
+		return err
+	}
+	if *fetchOnly {
+		return files.fetchAll(ctx, cfg.Sound && cfg.SoundModel == config.SoundPerch)
+	}
+	page := &pageServer{}
+	defer page.down()
+	// What goes on beside the cameras is ended and waited for, so that a
+	// download stopped half way leaves no file behind.
+	var background sync.WaitGroup
+	backgroundCtx, endBackground := context.WithCancel(ctx)
+	defer func() { endBackground(); background.Wait() }()
+	if !*serveOnly {
+		wait := !isReplay && !*noWeb
+		err := files.ensure(ctx, wait, func() error {
+			if !wait {
+				return nil
+			}
+			return page.show(cfg.Listen, files.waitingPage(cfg, started), log)
+		})
+		if ctx.Err() != nil {
+			return nil // asked to stop while downloading
+		}
+		if err != nil {
+			return err
+		}
+	}
+	if _, err := os.Stat(cfg.Names); err != nil && *namesFile == "" {
+		if found, _ := filepath.Glob(filepath.Join(cfg.Models, "bird_names_*.json")); len(found) > 0 {
+			cfg.Names = found[len(found)-1]
+		}
+	}
 	st, err := store.Open(cfg.Data)
 	if err != nil {
 		return err
@@ -455,9 +499,6 @@ func run() error {
 	if err != nil {
 		return err
 	}
-
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
 
 	book, err := web.ReadNameBook(cfg.Names)
 	if err != nil {
@@ -477,32 +518,20 @@ func run() error {
 	srv.Where = func() web.Whereabouts {
 		return web.Whereabouts{Country: cfg.Country, State: cfg.State, Latitude: cfg.Latitude, Longitude: cfg.Longitude}
 	}
-	serve := func() (func(), error) {
+	serve := func() error {
 		if *noWeb {
-			return func() {}, nil
+			return nil
 		}
-		ln, err := net.Listen("tcp", cfg.Listen)
-		if err != nil {
-			return nil, fmt.Errorf("the page cannot be served on %s: %w", cfg.Listen, err)
-		}
-		hs := &http.Server{Handler: srv.Handler(), ReadHeaderTimeout: 10 * time.Second}
-		go hs.Serve(ln) //nolint:errcheck // it ends when the server is shut down
-		log.Info("the page is up", "address", "http://"+ln.Addr().String())
-		return func() {
-			c, cancel := context.WithTimeout(context.Background(), 3*time.Second)
-			defer cancel()
-			hs.Shutdown(c) //nolint:errcheck // the program is ending
-		}, nil
+		return page.show(cfg.Listen, srv.Handler(), log)
 	}
 
 	if *serveOnly {
 		srv.Months = regionMonths(cfg.Places, func() (string, string) { return cfg.Country, cfg.State }, log)
-		down, err := serve()
-		if err != nil {
+		if err := serve(); err != nil {
 			return err
 		}
+		defer page.down() // before the store closes
 		<-ctx.Done()
-		down()
 		return nil
 	}
 
@@ -847,7 +876,7 @@ func run() error {
 		srv.Health = func() any { return bx.Health() }
 		figures = func() { logFigures(log, bx.Health()) }
 		// The Settings page changes the cameras, the place and the naming.
-		sup = setup.New(setup.Options{Path: *cfgPath, Config: &fromFile, Box: bx, Place: wh, Sound: soundLink{ears, spec}, Only: *camName, Log: log,
+		sup = setup.New(setup.Options{Path: *cfgPath, Config: &fromFile, Box: bx, Place: wh, Sound: soundLink{ears, spec, files.soundNote}, Only: *camName, Log: log,
 			HomeAssistant: hassLink{hass}, SpeciesInfo: info, LogLevel: &level, ClipStore: st, ClipFolderFlag: flagFolder, ProxyFromFlag: flagProxy})
 		naming, srv.Setup, srv.ProxyFrom = sup.Naming, sup, sup.ProxyFrom
 		areas = sup.CameraAreas
@@ -864,6 +893,7 @@ func run() error {
 			bx.Apply(sup.Cameras())
 			hass.Apply(fromFile.MQTT)
 			go sup.Watch(ctx)
+			background.Go(func() { files.keepSound(backgroundCtx, ears.Status) })
 		}
 	} else {
 		// One pipeline a camera, run once over the recordings.
@@ -920,11 +950,10 @@ func run() error {
 		}
 	}
 	srv.ActiveRun, srv.Status = runID, func() any { return statuses() }
-	down, err := serve()
-	if err != nil {
+	if err := serve(); err != nil {
 		return err
 	}
-	defer down()
+	defer page.down() // first of all at the end, while what it shows is still there
 
 	if mode == "live" {
 		go wh.follow(ctx, time.Now, 10*time.Minute, log)

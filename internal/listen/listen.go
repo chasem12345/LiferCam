@@ -81,6 +81,9 @@ type Status struct {
 	// because it is never recorded here, or is rare here this month and was
 	// not heard clearly enough.
 	LeftOut int64 `json:"leftOut"`
+	// Fetch says how fetching the missing files is going, "" when it is not
+	// (the live program fills it in).
+	Fetch string `json:"fetch,omitempty"`
 	// Model is the soundModel word of the model in use, and Window how long
 	// its windows are.
 	Model  string        `json:"model"`

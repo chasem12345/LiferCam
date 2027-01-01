@@ -9,7 +9,9 @@ An update changes the program only. Your own files stay where they are:
 
 - `config`: the settings, with the camera's password
 - `data`: every visit, picture, clip, sound and answer of yours
-- `models`: the model files
+- `models`: the model files. A version that wants newer ones downloads them at
+  its first start ([docker.md](docker.md), "The model files"). If your
+  `compose.yaml` mounts the folder with `:ro`, take that off for this to work.
 - `compose.yaml` and `.env`: your copies. Git leaves them alone.
 
 The new version may add to the database when it starts. It does not remove or

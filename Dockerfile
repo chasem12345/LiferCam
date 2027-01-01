@@ -1,7 +1,8 @@
 # syntax=docker/dockerfile:1
 #
 # LiferCam as one container: the program, ffmpeg and ONNX Runtime.
-# The model files are NOT in the image or the repo: they are mounted at /models
+# The model files are NOT in the image or the repo: they are in the folder
+# mounted at /models, where the program downloads the ones that are missing
 # (see docs/docker.md). x86-64 only for now.
 
 ARG GO_VERSION=1.27.4
@@ -129,8 +130,8 @@ COPY --from=build /out/lifercam /out/lcplaces /usr/local/bin/
 COPY --from=build /src/internal/notices/THIRD-PARTY-NOTICES.md /src/internal/notices/texts /usr/share/doc/lifercam/
 
 # Settings (with the camera password) in /config, the database and pictures in
-# /data, the model files read-only in /models.
-RUN mkdir -p /config /data /models && chown 1000:1000 /config /data
+# /data, the model files in /models.
+RUN mkdir -p /config /data /models && chown 1000:1000 /config /data /models
 # Nothing is reported to Microsoft: the program sets this itself as well.
 ENV ORT_DISABLE_TELEMETRY=1
 USER 1000:1000

@@ -18,7 +18,10 @@ listen.
   `-sound-model` sets it from the command line for that start; saving the
   Sound settings on the page replaces it.
 - **Files:** for Perch the three below, in `<models>/sound/`; for `birdnet3` the
-  two under "A second model", in `<models>/sound-birdnet3/`. Without them the program
+  two under "A second model", in `<models>/sound-birdnet3/`. Perch's are
+  downloaded when they are missing and listening is on
+  ([docker.md](docker.md), "The model files"); those of `birdnet3` are not.
+  Without them the program
   works as before and the Settings page says it is not listening because they
   are missing. Files added later are noticed within a minute.
 - **Switch:** **Listen for birds** on the Settings page (`sound` in

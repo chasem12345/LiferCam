@@ -1,0 +1,159 @@
+{
+ "edition": "2026.12",
+ "downloads": [
+  {
+   "name": "yolox_s.onnx",
+   "kind": "file",
+   "from": "upstream",
+   "url": "https://github.com/Megvii-BaseDetection/YOLOX/releases/download/0.1.1rc0/yolox_s.onnx",
+   "bytes": 35858002,
+   "sha256": "c5c2d13e59ae883e6af3b45daea64af4833a4951c92d116ec270d9ddbe998063"
+  },
+  {
+   "name": "lifercam-models-images-2026.12.tar.gz",
+   "kind": "tar.gz",
+   "from": "release",
+   "url": "https://github.com/chasem12345/LiferCam/releases/download/models-2026.12/lifercam-models-images-2026.12.tar.gz",
+   "bytes": 269988441,
+   "sha256": "84068af14938e132d924ff56027b0fe5ff8c0f01ba0b4a19508b2c0b95b927a8"
+  },
+  {
+   "name": "lifercam-models-sound-2026.12.tar",
+   "kind": "tar",
+   "from": "release",
+   "url": "https://github.com/chasem12345/LiferCam/releases/download/models-2026.12/lifercam-models-sound-2026.12.tar",
+   "bytes": 173660160,
+   "sha256": "bd888932d6c7f318d4ef7b420237fa531eb544cf33f5ba0f1784bb244c571288"
+  }
+ ],
+ "files": [
+  {
+   "path": "yolox_s.onnx",
+   "part": "images",
+   "bytes": 35858002,
+   "sha256": "c5c2d13e59ae883e6af3b45daea64af4833a4951c92d116ec270d9ddbe998063",
+   "download": "yolox_s.onnx",
+   "needed": true
+  },
+  {
+   "path": "LICENSE-APACHE-2.0.txt",
+   "part": "images",
+   "bytes": 11358,
+   "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+   "download": "lifercam-models-images-2026.12.tar.gz",
+   "needed": false
+  },
+  {
+   "path": "LICENSE-MIT-BIOCLIP2.txt",
+   "part": "images",
+   "bytes": 1372,
+   "sha256": "a8d48c87f39b50f070f727fe73641d8d9f62f9e8fd9b114f786aaf50cef12265",
+   "download": "lifercam-models-images-2026.12.tar.gz",
+   "needed": false
+  },
+  {
+   "path": "NOTICE.txt",
+   "part": "images",
+   "bytes": 4352,
+   "sha256": "00b953ffa1a397680e2d12a0a22a177d32567217a2b21668767bd1fc435b67d7",
+   "download": "lifercam-models-images-2026.12.tar.gz",
+   "needed": false
+  },
+  {
+   "path": "SOURCE.json",
+   "part": "images",
+   "bytes": 2052,
+   "sha256": "61d71613de5743afb2ccb1b3604b7baa27bae0a5a3c95885e3dd6eb1900889e3",
+   "download": "lifercam-models-images-2026.12.tar.gz",
+   "needed": false
+  },
+  {
+   "path": "bioclip2_labels_v2026.json",
+   "part": "images",
+   "bytes": 290749,
+   "sha256": "2333b24b2fbb3a7028442de7020bad7f954fde1548f15259aed98abf2cc5fa8d",
+   "download": "lifercam-models-images-2026.12.tar.gz",
+   "needed": true
+  },
+  {
+   "path": "bioclip2_text_v2026.f32",
+   "part": "images",
+   "bytes": 34320384,
+   "sha256": "66ab43c0ca41e0d64aab5d50860859f1285f5542887eebf1f5f12c37cf012386",
+   "download": "lifercam-models-images-2026.12.tar.gz",
+   "needed": true
+  },
+  {
+   "path": "bioclip2_vision_int8.onnx",
+   "part": "images",
+   "bytes": 310362748,
+   "sha256": "eaec6121eb6d00656b42537c6acaa35673cdc9ad837712e4c2b5bbbb2c5b2b21",
+   "download": "lifercam-models-images-2026.12.tar.gz",
+   "needed": true
+  },
+  {
+   "path": "bird_names_v2026.json",
+   "part": "images",
+   "bytes": 1710513,
+   "sha256": "5b43d06ecf08d667757920dbeae98a188e07f8f5163b74047b24b619f0492188",
+   "download": "lifercam-models-images-2026.12.tar.gz",
+   "needed": true
+  },
+  {
+   "path": "places.pack",
+   "part": "images",
+   "bytes": 1927456,
+   "sha256": "11c81b9544ec50598ef99ff24a7e2c6deb80a27954623081e9a74858c9f1e462",
+   "download": "lifercam-models-images-2026.12.tar.gz",
+   "needed": true
+  },
+  {
+   "path": "sound/LICENSE-APACHE-2.0.txt",
+   "part": "sound",
+   "bytes": 11358,
+   "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+   "download": "lifercam-models-sound-2026.12.tar",
+   "needed": false
+  },
+  {
+   "path": "sound/NOTICE.txt",
+   "part": "sound",
+   "bytes": 3316,
+   "sha256": "f304c0e08f1024b59dc23875f083ef6510d13bd3530f1154d89b4ea0c724657e",
+   "download": "lifercam-models-sound-2026.12.tar",
+   "needed": false
+  },
+  {
+   "path": "sound/SOURCE.json",
+   "part": "sound",
+   "bytes": 1411,
+   "sha256": "f1e2124a98abac25215df155073995e01d171b5141bcd941bf3d5644bd5a1736",
+   "download": "lifercam-models-sound-2026.12.tar",
+   "needed": false
+  },
+  {
+   "path": "sound/head_birds_f16.onnx",
+   "part": "sound",
+   "bytes": 126748507,
+   "sha256": "c34f9fb31590b1349d90158c8c54dae86e86c2a82ba296634ea6e38230bc58b7",
+   "download": "lifercam-models-sound-2026.12.tar",
+   "needed": true
+  },
+  {
+   "path": "sound/perch-avilist.json",
+   "part": "sound",
+   "bytes": 278993,
+   "sha256": "29c975160d8311ad6c9f96032cc03fac7a0a88cf07468c32d69763a24a4d3290",
+   "download": "lifercam-models-sound-2026.12.tar",
+   "needed": true
+  },
+  {
+   "path": "sound/perch_v2_backbone_f32.onnx",
+   "part": "sound",
+   "bytes": 46611002,
+   "sha256": "91218c4624ed84be5252c587c81443b7958336aa62f82a412475fcc25111e31e",
+   "download": "lifercam-models-sound-2026.12.tar",
+   "needed": true
+  }
+ ]
+}

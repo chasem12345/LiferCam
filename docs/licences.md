@@ -139,6 +139,10 @@ The tracker's assignment routine was written again from the published method (se
 
 ## In the models folder (not in the program, the repository or the image)
 
+The program downloads these when they are missing: YOLOX from its own release,
+the rest from LiferCam's models release on GitHub, each part with its notices
+and licence texts in the same file.
+
 | Part, version | Used for | SPDX | Read at | Read | Must carry, done? |
 |---|---|---|---|---|---|
 | YOLOX-S `yolox_s.onnx`, release 0.1.1rc0 (compared with the release asset: the same bytes) | finds birds | Apache-2.0 (code; weights not stated) | https://raw.githubusercontent.com/Megvii-BaseDetection/YOLOX/0.1.1rc0/LICENSE , the README beside it, https://api.github.com/repos/Megvii-BaseDetection/YOLOX/releases/tags/0.1.1rc0 | verbatim: "Apache License Version 2.0" | Licence text, copyright line. In `/notices`: yes. In the folder: yes, from `tools/bundle` |

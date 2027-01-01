@@ -165,10 +165,12 @@ type SoundView struct {
 	On bool
 	// Missing and Broken say the sound files are not there, or did not load.
 	Missing, Broken bool
-	LeftOut         int64         // birds heard and left out as never recorded here
-	Model           string        // the soundModel setting
-	Window          time.Duration // how long its windows are
-	Cameras         []SoundCamera
+	// Fetch says how fetching the missing files is going, "" when it is not.
+	Fetch   string
+	LeftOut int64         // birds heard and left out as never recorded here
+	Model   string        // the soundModel setting
+	Window  time.Duration // how long its windows are
+	Cameras []SoundCamera
 }
 
 // SoundCamera is how listening to one camera is going.
@@ -704,6 +706,8 @@ func soundLines(v SoundView) []string {
 		seconds = strconv.FormatFloat(v.Window.Seconds(), 'f', -1, 64)
 	}
 	switch {
+	case v.Missing && v.Fetch != "":
+		return []string{"Not listening yet: " + v.Fetch}
 	case v.Missing:
 		return []string{"Not listening: the sound files are not in the models folder."}
 	case !v.On:

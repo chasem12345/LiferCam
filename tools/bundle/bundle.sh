@@ -47,7 +47,7 @@ fi
 # SOURCE.json says where each file came from, with its size and checksum: the
 # entries for the notice and licence files are brought up to the ones put here.
 python3 - "$m" <<'PY'
-import hashlib, json, os, sys
+import hashlib, json, os, re, sys
 top = sys.argv[1]
 for folder in (top, os.path.join(top, "sound")):
     path = os.path.join(folder, "SOURCE.json")
@@ -55,6 +55,11 @@ for folder in (top, os.path.join(top, "sound")):
         continue
     doc = json.load(open(path, encoding="utf-8"))
     for f in doc.get("files", []):
+        # The files were made with LiferList's own scripts, which are not
+        # public: say so, without naming paths inside that repo.
+        src = f.get("source", "")
+        src = re.sub(r"tools/[\w./-]+\.py|\bmake_release\.py\b", "a LiferList script, not public", src)
+        f["source"] = src.replace("with our own ONNX", "with LiferList's own ONNX")
         name = os.path.basename(f["path"])
         if not (name.startswith("NOTICE") or name.startswith("LICENSE")):
             continue

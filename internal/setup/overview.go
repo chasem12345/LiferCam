@@ -58,7 +58,7 @@ func (s *Setup) Overview() web.Overview {
 	if s.o.Sound != nil {
 		st := s.o.Sound.Status()
 		out.Sound.Missing, out.Sound.Broken, out.Sound.LeftOut = st.Missing, st.Broken, st.LeftOut
-		out.Sound.Window = st.Window
+		out.Sound.Window, out.Sound.Fetch = st.Window, st.Fetch
 		for _, cam := range c.Cameras {
 			if h, ok := health[cam.Name]; ok && h.Sound != nil {
 				out.Sound.Cameras = append(out.Sound.Cameras, web.SoundCamera{Name: cam.Name, State: h.Sound.State, Why: h.Sound.Why,

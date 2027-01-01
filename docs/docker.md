@@ -11,20 +11,99 @@ LiferCam, and what Docker does to it.
 
 ## What you need
 
-- This repo, cloned on the machine.
-- The **models folder** (about 390 MB, or about 560 MB with the sound
-  files). It is not in the repo. It holds:
-  - `yolox_s.onnx`, the bird finder
-  - `bioclip2_vision_int8.onnx`, `bioclip2_text_v2026.f32` and
-    `bioclip2_labels_v2026.json`, the bird namer
-  - `bird_names_v2026.json`, the names shown on the page
-  - `places.pack`, the bird lists by country, state and month
-  - the licence files that came with them
-  - optional, in `models/sound/`: `perch_v2_backbone_f32.onnx`,
-    `head_birds_f16.onnx` and `perch-avilist.json` (about 170 MB), with their
-    notices. With them LiferCam also names birds from the cameras' sound and
-    takes about 0.6 GB more memory; without them it does not listen
-    (`docs/sound.md`)
+- Git, Docker and Docker Compose on the machine.
+- The internet for the first start, to build the image and to download the
+  model files (about 310 MB, or about 480 MB with the sound files; about 400
+  or 560 MB on the disk). They are not in the repo or the image.
+
+## First start
+
+```sh
+git clone https://github.com/chasem12345/LiferCam.git lifercam && cd lifercam
+cp compose.example.yaml compose.yaml
+cp .env.example .env
+mkdir -p config data models
+docker compose up -d --build
+```
+
+Then open `http://<the machine's address>:8090`. On the first start the page
+says that the model files are being downloaded, and how far it is; LiferCam
+goes on by itself when they are there. Then go to **Settings**, choose where
+the feeder is and add the camera. Nothing else needs a file edited. The sound
+files follow in the background while the cameras are already watched.
+
+`compose.yaml` and `.env` are yours. Git ignores them, so `git pull` never
+overwrites them. When `compose.example.yaml` changes in a later version, compare
+it with yours by hand.
+
+Make the three folders yourself, as above: a folder that Docker has to make
+belongs to root, and then the program cannot write to it.
+
+## The model files
+
+The models folder holds:
+
+- `yolox_s.onnx`, the bird finder
+- `bioclip2_vision_int8.onnx`, `bioclip2_text_v2026.f32` and
+  `bioclip2_labels_v2026.json`, the bird namer
+- `bird_names_v2026.json`, the names shown on the page
+- `places.pack`, the bird lists by country, state and month
+- the licence and notice files that go with them
+- in `sound/`: `perch_v2_backbone_f32.onnx`, `head_birds_f16.onnx` and
+  `perch-avilist.json` (about 170 MB), with their notices. With them LiferCam
+  also names birds from the cameras' sound and takes about 0.6 GB more memory
+  ([sound.md](sound.md))
+
+### How they are downloaded
+
+On a start, LiferCam looks whether the files it reads are there with the right
+sizes. If they are, nothing is downloaded and nothing is asked of anyone. If
+some are missing or differ, it downloads them:
+
+- `yolox_s.onnx` from its publisher, YOLOX's release on GitHub;
+- everything else from LiferCam's own release on GitHub (`models-<edition>`),
+  as one file for the pictures and one for sound. The sound file is fetched
+  only while **Listen for birds** is on.
+
+Each file is checked against a size and SHA-256 built into the program, and is
+put in the folder only when everything has checked out. A needed file that was
+there with another size is kept beside the new one, with `.old` on its name.
+
+**What is contacted:** `github.com`, which redirects to GitHub's download host
+(`release-assets.githubusercontent.com` when this was written). GitHub sees
+the machine's internet address and that it is LiferCam asking
+(`LiferCam/<version>`); nothing else is sent.
+
+**To turn it off:** `LIFERCAM_FETCH_MODELS=off` in `.env`, or
+`"fetchModels": false` in `config/lifercam.json`, and start again. A
+`compose.yaml` copied from an older example does not pass the `.env` line on;
+use the setting there.
+
+If a file is missing and cannot be downloaded, the page says which and why,
+and LiferCam tries again every 10 minutes. It also notices files copied in
+while it waits.
+
+### Downloading by hand
+
+To download and check everything without starting LiferCam (every file there
+is read and checked too, so this also repairs a damaged one):
+
+```sh
+docker compose run --rm lifercam -config /config/lifercam.json -models /models -fetch-models
+```
+
+### Copying them by hand
+
+For a machine that should not download, make the folder elsewhere and copy it.
+`tools/bundle/bundle.sh` makes it as one file, `lifercam-models.tar`:
+
+```sh
+tar -xf /path/to/lifercam-models.tar      # makes ./models and SHA256SUMS.txt
+(cd models && sha256sum -c ../SHA256SUMS.txt)
+```
+
+The two files of a models release can be used the same way: put
+`yolox_s.onnx` in `models/` and unpack both with `tar -xf <file> -C models`.
 
 The licence notices of the program and the image are on the page itself
 (**Settings**, **Open-source notices**) and in the image under
@@ -33,43 +112,19 @@ carry the model and data notices from `internal/notices/texts/` (`yolox-`,
 `bioclip2-`, `avilist-`, `place-lists-`, `perch-` and `apache-2.0.txt`); see
 [licences.md](licences.md).
 
-The folder comes as one file, `lifercam-models.tar`, made with
-`tools/bundle/bundle.sh`. Its notices are LiferCam's own.
-
-## First start
-
-```sh
-git clone <this repo> lifercam && cd lifercam
-cp compose.example.yaml compose.yaml
-cp .env.example .env
-
-mkdir -p config data
-tar -xf /path/to/lifercam-models.tar      # makes ./models and SHA256SUMS.txt
-(cd models && sha256sum -c ../SHA256SUMS.txt)
-
-docker compose up -d --build
-```
-
-Then open `http://<the machine's address>:8090`, go to **Settings**, choose
-where the feeder is and add the camera. Nothing else needs a file edited.
-
-`compose.yaml` and `.env` are yours. Git ignores them, so `git pull` never
-overwrites them. When `compose.example.yaml` changes in a later version, compare
-it with yours by hand.
-
 ## What goes where
 
 | Folder | In the container | Holds |
 |---|---|---|
 | `./config` | `/config` | `lifercam.json`: the settings, with the camera's password. Made by the Settings page, readable only by the program's user. |
 | `./data` | `/data` | The database (`lifercam.db`), the pictures (`media/`) and a few minutes of the camera's large stream (`ring/`). |
-| `./models` | `/models` | The model files. Read only. |
+| `./models` | `/models` | The model files. LiferCam downloads the missing ones into it. |
 
 The folders must belong to the user in `.env` (`LIFERCAM_UID`, `LIFERCAM_GID`;
 `id -u` and `id -g` print yours). If the container says it cannot write, run
-`sudo chown -R 1000:1000 config data` with your numbers.
+`sudo chown -R 1000:1000 config data models` with your numbers.
 
-Back up `config` and `data`. `models` can always be copied again.
+Back up `config` and `data`. `models` can always be downloaded again.
 
 Where pictures and the database are kept is chosen when the program is started:
 `-data`, or the volume in the Compose file. The Settings page shows the folder
@@ -345,6 +400,34 @@ saved, so keep the old folder mounted as long as you want those clips. The
 size limit counts the clips in every folder together. Back the folder up too if
 the clips matter to you.
 
+## Making a models release
+
+For maintainers. The program trusts only the files named in
+`internal/models/manifest.json`, which is built into it. The script writes that
+file and the two release files together:
+
+```sh
+tools/release/models.sh <models folder> <names file> <edition> <out folder>
+```
+
+The models folder and names file are those of `tools/bundle/bundle.sh`, with
+`sound/`. It gives `lifercam-models-images-<edition>.tar.gz` and
+`lifercam-models-sound-<edition>.tar`, each well under GitHub's limit of 2 GiB
+for one file of a release. The same input gives the same files and manifest.
+
+Then:
+
+1. Run `go test ./internal/models` and commit the manifest.
+2. Create the GitHub release tagged `models-<edition>` on the LiferCam
+   repository with exactly those two files. Do this before people get the
+   commit with the new manifest, or their downloads answer 404.
+3. Never re-host `yolox_s.onnx`: it is fetched from YOLOX's own release.
+
+Leave older releases in place: an older LiferCam downloads from its own.
+
+To try a release before it is published, serve the out folder and set
+`LIFERCAM_MODELS_URL` to its address.
+
 ## Not there yet
 
 - No graphics card or Hailo support: the processor does all the work.
@@ -355,9 +438,16 @@ the clips matter to you.
   would have worked with Debian's ffmpeg but not with this one. Take the line
   out, or build with `FFMPEG=debian` on a box of your own.
 
-## Nothing leaves the box
+## What leaves the box
 
-LiferCam makes no network connection except to the cameras. ONNX Runtime, the
+Nothing about your feeder. LiferCam connects to the cameras, and besides them:
+
+- to GitHub, to download model files that are missing (above);
+- to Wikipedia and iNaturalist when a bird's page is first opened, unless that
+  is turned off ([species-info.md](species-info.md));
+- to your own MQTT broker, if Home Assistant is turned on.
+
+ONNX Runtime, the
 library that runs the models, would by default report usage to Microsoft; that
 is switched off before the library starts (`ORT_DISABLE_TELEMETRY=1`, set by the
 program itself and again in the image), and a test checks that it leaves
