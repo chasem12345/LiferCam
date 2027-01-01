@@ -155,9 +155,9 @@ page.
 Plug the microphone in before the container starts. After plugging it in again,
 run `docker compose restart lifercam`.
 
-(Docker's pages on these two lines:
-https://docs.docker.com/reference/compose-file/services/. This has not been
-tried with a real USB microphone yet.)
+(Docker's page on these two lines, under `devices` and `group_add`:
+https://docs.docker.com/reference/compose-file/container-spec/. This has not
+been tried with a real USB microphone yet.)
 
 ## Updating
 
