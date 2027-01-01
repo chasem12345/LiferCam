@@ -151,7 +151,9 @@ browser on the same computer; from Windows this reaches the program in WSL.
   newest first, with the day's highlights and dawn chorus and the sun shaded on
   the hour chart. `?day=2026-12-25` shows an earlier day, `?run=` one run or
   replay. A live run adds a status line. The list can be narrowed to one
-  species, camera or area.
+  species or area. With more than one camera, buttons (**All cameras** and one
+  each) narrow the species, counts, chart and visits to one camera
+  (`?camera=`); what was heard and the "not counted" line stay for all.
 - **Several visits at once:** **Select** on Today, tick visits (or **Select all
   shown**), then Right, Not a bird, It was..., Clear my marks, Keep for good,
   Stop keeping or Delete. All but Delete can be undone from the line at the top.
@@ -159,7 +161,10 @@ browser on the same computer; from Windows this reaches the program in WSL.
 - **A visit** (`/visit`): its sightings with their pictures and likeliest
   species, and the marks: Right, Wrong (give the right bird), Not a bird, and
   Clear my mark. **Keep for good** and **Stop keeping**, and a **Save** link for
-  each picture.
+  each picture. Under a clip: back and forward 1 s or one frame (also the left
+  and right arrow keys, and `,` and `.`), and **Save this picture**, a PNG of
+  the frame on screen at the video's own size. A browser that cannot play the
+  clip cannot do any of these.
 - **Delete** (one visit on its page, or several from Today) asks once, then
   removes the visit, its sightings, pictures and clip for good. A visit kept for
   good must be un-kept first, and one a running camera has not finished cannot
@@ -179,6 +184,9 @@ browser on the same computer; from Windows this reaches the program in WSL.
 - **Feeder list** (`/list`): every species said yes to, with first seen, last
   seen, visits, how regular it is and its last seven days as a small line. Typing
   in the find box narrows the list.
+- **Kept** (`/kept`, linked from the Feeder list and a kept visit): each
+  species' first and newest counted visit side by side, then every visit kept
+  for good, by species. Clips play there too.
 - **Files:** `/list.csv` is the Feeder list and `/day.csv?day=2026-12-25` one
   day's visits, linked from the Feeder list and Today.
 - **Settings** (`/settings`, `/settings/camera`): see above.

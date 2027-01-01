@@ -221,7 +221,7 @@ type selectView struct {
 
 // selection builds the filter choices from everything on the day, and the
 // links of Select mode.
-func (s *Server) selection(r *http.Request, f dayFilter, day, run string, visits []store.EffVisit, shown int) selectView {
+func (s *Server) selection(r *http.Request, f dayFilter, camera, day, run string, visits []store.EffVisit, shown int) selectView {
 	q := r.URL.Query()
 	v := selectView{On: q.Get("select") != "", All: q.Get("select") == "all", Filtered: f.on(), Shown: shown, Total: len(visits)}
 	link := func(sel string, filtered bool) string {
@@ -231,6 +231,10 @@ func (s *Server) selection(r *http.Request, f dayFilter, day, run string, visits
 		}
 		if filtered {
 			f.add(u)
+		}
+		// The camera of the day's buttons stays when the filters are cleared.
+		if camera != "" {
+			u.Set("camera", camera)
 		}
 		if sel != "" {
 			u.Set("select", sel)
@@ -244,6 +248,9 @@ func (s *Server) selection(r *http.Request, f dayFilter, day, run string, visits
 	}
 	if v.On {
 		v.Keep = append(v.Keep, row{"select", "1"})
+	}
+	if camera != "" {
+		v.Keep = append(v.Keep, row{"camera", camera})
 	}
 
 	species := map[string]int{}

@@ -186,6 +186,7 @@ var dayTmpl = mk("day", noBoxTmpl+head+`
   {{range .HereLines}}<div class="status">{{.}}</div>{{end}}</section>{{end}}
 {{if .CheckN}}<a class="banner" href="{{at "/check"}}"><span><b>{{.CheckN}} to check</b>
   {{if .CheckNew}}{{plural .CheckNew "species" "species"}} new to the feeder{{end}}{{if and .CheckNew .CheckDoubtful}}, {{end}}{{if .CheckDoubtful}}{{plural .CheckDoubtful "doubtful name" "doubtful names"}}{{end}}</span><span aria-hidden="true">&rsaquo;</span></a>{{end}}
+{{template "cameras" .}}
 {{with .Highlights}}<section class="card" aria-label="Highlights" style="margin-top:12px"><dl class="facts">
 {{range .}}<div><dt>{{.Name}}</dt><dd>{{.Value}}</dd>{{if .Note}}<div class="dim">{{.Note}}</div>{{end}}</div>
 {{end}}</dl></section>{{end}}
@@ -213,21 +214,11 @@ var dayTmpl = mk("day", noBoxTmpl+head+`
 <ul class="visits">{{range .NotBirds}}<li class="unknown"><a href="{{at .Link}}">
   {{if .Pic}}<img src="{{at .Pic}}" alt="" loading="lazy">{{else}}<span class="nopic"></span>{{end}}
   <span><b>{{.Name}}</b><br><span class="dim">you said not a bird</span></span><span class="when">{{.Start}}</span></a></li>{{end}}</ul></details>{{end}}
-`+foot+dayListTmpl)
+`+foot+dayListTmpl+camerasTmpl)
 
 var visitTmpl = mk("visit", head+`
 <p><a href="{{at .Back}}">&lsaquo; Back to the day</a></p>
-{{if .Clip}}<video id="clip" class="hero" controls preload="none" playsinline{{if .Big}} poster="{{at .Big}}"{{end}} src="{{at .Clip}}"></video>
-<p id="clipfail" class="problem" role="alert" hidden>This browser cannot play the camera's video. Save the clip and open it in another player.</p>
-<p><a class="btn" href="{{at .Clip}}" download>Save the clip</a></p>
-<script>
-(function(){
-var v=document.getElementById("clip"),m=document.getElementById("clipfail");
-function no(){m.hidden=false}
-v.addEventListener("error",no);
-v.addEventListener("loadedmetadata",function(){if(!v.videoWidth)no()});
-})();
-</script>{{end}}
+{{if .Clip}}{{template "clip" .}}{{end}}
 {{if .Big}}<a href="{{at .Big}}"><img class="hero" src="{{at .Big}}" alt="{{.V.Name}}"></a>{{end}}
 {{if .Pics}}<div class="thumbs">{{range .Pics}}<figure><a href="{{at .Pic}}"><img src="{{at .Pic}}" alt="" loading="lazy"></a><a href="{{at .Pic}}" download="{{.Save}}">Save</a></figure>{{end}}</div>{{end}}
 <h1>{{if .SpeciesLink}}<a href="{{at .SpeciesLink}}">{{.V.Name}}</a>{{else}}{{.V.Name}}{{end}}</h1>
@@ -238,7 +229,8 @@ v.addEventListener("loadedmetadata",function(){if(!v.videoWidth)no()});
 {{if .Heard}}<p>Heard during this visit: {{.Heard}}.</p>
 <p><a href="{{at .HeardLink}}">Listen to the day's sounds</a></p>{{end}}
 <form method="post" action="{{at "/visit/keep"}}"><input type="hidden" name="run" value="{{.Run}}"><input type="hidden" name="id" value="{{.ID}}"><input type="hidden" name="next" value="{{.Next}}">
-{{if .Kept}}<button name="keep" value="no">Stop keeping</button>{{else}}<button name="keep" value="yes">Keep for good</button>
+{{if .Kept}}<button name="keep" value="no">Stop keeping</button>
+<div class="dim">Kept. <a href="{{at "/kept"}}">See all kept visits</a></div>{{else}}<button name="keep" value="yes">Keep for good</button>
 <div class="dim">A kept visit never has its pictures or clip cleared.</div>{{end}}</form>
 {{if .Guesses}}<p class="dim">Other guesses: {{range $i, $g := .Guesses}}{{if $i}}, {{end}}{{$g.Name}} {{$g.P}}{{end}}</p>{{end}}
 <section class="card"><h2 style="margin-top:0">Is the name right?</h2>
@@ -271,7 +263,7 @@ v.addEventListener("loadedmetadata",function(){if(!v.videoWidth)no()});
 </div>
 {{end}}
 </details>
-`+foot)
+`+foot+clipTmpl)
 
 var checkTmpl = mk("check", head+`
 <h1>Check</h1>
@@ -310,6 +302,7 @@ var listTmpl = mk("list", head+listCSS+`
 <h1>Feeder list</h1>
 <p class="dim">{{plural .Total "species" "species"}} seen at this feeder.{{if .Waiting}} <a href="{{at "/check"}}">{{.Waiting}} waiting for your check.</a>{{end}}
  The list is built only from visits that counted.</p>
+<p><a href="{{at "/kept"}}">Kept visits</a></p>
 {{if .Total}}<p><a href="{{at "/list.csv"}}">Save this list as a file</a></p>{{end}}
 <div class="row">
   <div class="sorts">{{range .SortLinks}}<a class="btn{{if .Current}} on{{end}}" href="{{at .Link}}">{{.Text}}</a>{{end}}</div>

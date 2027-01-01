@@ -469,7 +469,7 @@ func TestEveryAddressStaysUnderThePrefix(t *testing.T) {
 			// The crawl is only worth something if it got everywhere.
 			for _, start := range []string{"/", "/visit?", "/check", "/list", "/list?", "/species?", "/settings", "/settings/camera",
 				"/summary", "/heard?", "/notices", "/loose", "/runs", "/live", "/?day=2026-12-22", "/?day=2026-12-24",
-				"/media/", "/about/photo?", "/list.csv", "/day.csv?", "/names.js?", "/heard/sound?", "/settings/camera/still?",
+				"/kept", "/media/", "/about/photo?", "/list.csv", "/day.csv?", "/names.js?", "/heard/sound?", "/settings/camera/still?",
 				"/live/player.js", "/settings/areas.js", "/settings/window.js", "/live/back%20yard/small/index.m3u8", "/live/back%20yard/small/init-a.mp4",
 				"/live/back%20yard/sharp/sa-0.m4s", "/live/back%20yard/still.jpg"} {
 				if !slices.ContainsFunc(seen, func(u string) bool { return u == start || strings.HasPrefix(u, start) }) {
@@ -509,7 +509,7 @@ func TestThePrefixIsTheOnlyDifference(t *testing.T) {
 	plain := httptest.NewServer(s.Handler())
 	defer plain.Close()
 	front := behindIngress(t, s, ingress) // the plain one is already made
-	for _, p := range []string{"/", f.visitPage1, "/check", "/list", "/species?id=card", "/settings", "/live", "/summary", "/heard?day=2026-12-23"} {
+	for _, p := range []string{"/", f.visitPage1, "/check", "/list", "/kept", "/species?id=card", "/settings", "/live", "/summary", "/heard?day=2026-12-23"} {
 		_, a := get(t, plain, p)
 		_, b := get(t, front, ingress+p)
 		if a != strings.ReplaceAll(deepScript.ReplaceAllString(b, ""), ingress, "") || strings.Contains(a, "hassio") || !strings.Contains(b, ingress+"/check") {

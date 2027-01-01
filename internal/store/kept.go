@@ -62,9 +62,23 @@ func (s *Store) addKept(to map[VisitRef]bool) error {
 // once, and then, for each species with a yes, only as far into its visits as
 // the first one that counts, from either end.
 func (s *Store) firstAndNewest() (map[VisitRef]bool, error) {
-	fe, err := s.Feeder()
+	ends, _, err := s.speciesEndsOf()
 	if err != nil {
 		return nil, err
+	}
+	out := make(map[VisitRef]bool, 2*len(ends))
+	for _, e := range ends {
+		out[e.first.ref], out[e.newest.ref] = true, true
+	}
+	return out, nil
+}
+
+// speciesEndsOf is firstAndNewest by species, with the feeder's answers it went
+// by.
+func (s *Store) speciesEndsOf() (map[string]*speciesEnds, map[string]FeederRow, error) {
+	fe, err := s.Feeder()
+	if err != nil {
+		return nil, nil, err
 	}
 	ends := map[string]*speciesEnds{}
 	see := func(v endVisit) {
@@ -85,20 +99,20 @@ func (s *Store) firstAndNewest() (map[VisitRef]bool, error) {
 	rows, err := s.db.Query(`SELECT v.run, v.id, `+leanCols+` FROM marks m CROSS JOIN visits v ON v.run=m.run AND v.id=m.visit_id
 		WHERE `+where, args...)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	for rows.Next() {
 		v, counted, err := scanEnd(rows, fe)
 		if err != nil {
 			rows.Close()
-			return nil, err
+			return nil, nil, err
 		}
 		if counted {
 			see(v)
 		}
 	}
 	if err := errors.Join(rows.Err(), rows.Close()); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 
 	// The two queries are made once: there are some hundreds of species to ask
@@ -108,7 +122,7 @@ func (s *Store) firstAndNewest() (map[VisitRef]bool, error) {
 	for _, order := range []string{` ORDER BY v.start_ms, v.run, v.id DESC`, ` ORDER BY v.start_ms DESC, v.run DESC, v.id`} {
 		st, err := s.db.Prepare(`SELECT v.run, v.id, ` + leanCols + ` FROM ` + src.from + ` WHERE ` + src.where + ` AND ` + where + order)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		defer st.Close()
 		for species, f := range fe {
@@ -117,13 +131,13 @@ func (s *Store) firstAndNewest() (map[VisitRef]bool, error) {
 			}
 			rows, err := st.Query(append([]any{species}, args...)...)
 			if err != nil {
-				return nil, err
+				return nil, nil, err
 			}
 			for rows.Next() {
 				v, counted, err := scanEnd(rows, fe)
 				if err != nil {
 					rows.Close()
-					return nil, err
+					return nil, nil, err
 				}
 				if counted && v.species == species {
 					see(v)
@@ -131,16 +145,12 @@ func (s *Store) firstAndNewest() (map[VisitRef]bool, error) {
 				}
 			}
 			if err := errors.Join(rows.Err(), rows.Close()); err != nil {
-				return nil, err
+				return nil, nil, err
 			}
 		}
 	}
 
-	out := make(map[VisitRef]bool, 2*len(ends))
-	for _, e := range ends {
-		out[e.first.ref], out[e.newest.ref] = true, true
-	}
-	return out, nil
+	return ends, fe, nil
 }
 
 // endVisit is a counted visit, as far as finding the first and newest needs it.
@@ -154,14 +164,16 @@ type speciesEnds struct{ first, newest endVisit }
 
 // before orders visits by start, and those of one moment as the page lists them
 // (read backwards).
-func (a endVisit) before(b endVisit) bool {
+func (a endVisit) before(b endVisit) bool { return a.compare(b) < 0 }
+
+func (a endVisit) compare(b endVisit) int {
 	if c := a.start.Compare(b.start); c != 0 {
-		return c < 0
+		return c
 	}
 	if c := strings.Compare(a.ref.Run, b.ref.Run); c != 0 {
-		return c < 0
+		return c
 	}
-	return a.ref.ID > b.ref.ID
+	return strings.Compare(b.ref.ID, a.ref.ID)
 }
 
 // scanEnd reads a visit's run and id and then the lean columns.

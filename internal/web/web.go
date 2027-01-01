@@ -17,6 +17,7 @@ import (
 	"net/netip"
 	"net/url"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -126,6 +127,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /visit/mark", s.guard(s.visitMark))
 	mux.HandleFunc("POST /visit/clear", s.guard(s.visitClear))
 	mux.HandleFunc("POST /visit/keep", s.guard(s.visitKeep))
+	mux.HandleFunc("GET /visit/frames", s.clipFrames)
+	mux.HandleFunc("GET /kept", s.kept)
 	mux.HandleFunc("GET /list.csv", s.listCSV)
 	mux.HandleFunc("GET /day.csv", s.dayCSV)
 	mux.HandleFunc("GET /check", s.check)
@@ -499,6 +502,7 @@ type dayData struct {
 	HereLines                           []string
 	HereNames                           string
 	Species                             []speciesView
+	CameraLinks                         []cameraLink // none with one camera
 	Visits, NotBirds                    []visitView
 	Heard                               []heardView
 	HeardLink                           string // the day's sounds, "" when nothing was heard
@@ -514,10 +518,16 @@ type dayData struct {
 	NamesURL                            string
 }
 
-func dayLink(day time.Time, run string) string {
+func dayLink(day time.Time, run string) string { return cameraDayLink(day, run, "") }
+
+// cameraDayLink is dayLink for a day narrowed to one camera ("" for all).
+func cameraDayLink(day time.Time, run, camera string) string {
 	q := url.Values{"day": {day.Format(dayFormat)}}
 	if run != "" {
 		q.Set("run", run)
+	}
+	if camera != "" {
+		q.Set("camera", camera)
 	}
 	return "/?" + q.Encode()
 }
@@ -560,10 +570,20 @@ func (s *Server) day(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
+	// With more than one camera, ?camera= narrows the whole day, not only the
+	// list of visits.
+	filter, camera := filterOf(r.URL.Query()), ""
+	cameras := s.dayCameras(visits, filter.camera)
+	if len(cameras) > 1 && filter.camera != "" {
+		camera = filter.camera
+		visits = slices.DeleteFunc(visits, func(e store.EffVisit) bool { return e.Camera != camera })
+		filter.camera = ""
+	}
 	d := dayData{
-		Page: pg, Day: day.Format(dateFormat), PrevLink: dayLink(day.AddDate(0, 0, -1), run.ID), NextLink: dayLink(next, run.ID),
-		FileLink: "/day.csv?" + url.Values{"day": {day.Format(dayFormat)}, "run": {run.ID}}.Encode(),
-		Loose:    loose, LooseLink: "/loose?" + url.Values{"day": {day.Format(dayFormat)}, "run": {run.ID}}.Encode(),
+		Page: pg, Day: day.Format(dateFormat), PrevLink: cameraDayLink(day.AddDate(0, 0, -1), run.ID, camera), NextLink: cameraDayLink(next, run.ID, camera),
+		CameraLinks: cameraLinks(cameras, camera, day, asked, run.ID, r.URL.Query()),
+		FileLink:    "/day.csv?" + url.Values{"day": {day.Format(dayFormat)}, "run": {run.ID}}.Encode(),
+		Loose:       loose, LooseLink: "/loose?" + url.Values{"day": {day.Format(dayFormat)}, "run": {run.ID}}.Encode(),
 	}
 	if run.ID != "" {
 		d.RunNote = fmt.Sprintf("Run %s (%s) only. ", run.ID, run.Mode)
@@ -583,7 +603,7 @@ func (s *Server) day(w http.ResponseWriter, r *http.Request) {
 	var here []string
 	var hours [24]int
 	unnamedHere, shown := 0, 0
-	filter, several := filterOf(r.URL.Query()), severalCameras(visits)
+	several := severalCameras(visits)
 	// list puts a visit on the page unless the filters leave it out.
 	list := func(to *[]visitView, e store.EffVisit) {
 		if filter.match(e) {
@@ -618,7 +638,10 @@ func (s *Server) day(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	d.ShowCamera = several
-	d.Sel = s.selection(r, filter, day.Format(dayFormat), run.ID, visits, shown)
+	d.Sel = s.selection(r, filter, camera, day.Format(dayFormat), run.ID, visits, shown)
+	if len(cameras) > 1 {
+		d.Sel.Cameras = nil // the buttons above do this
+	}
 	d.NamesURL = s.namesURL()
 	d.Species = s.speciesOf(visits)
 	d.SpeciesN = len(d.Species)
@@ -668,6 +691,9 @@ func (s *Server) day(w http.ResponseWriter, r *http.Request) {
 	}
 	if d.Live && s.Status != nil {
 		d.HereLines = s.statusLines()
+		if camera != "" {
+			d.HereLines = slices.DeleteFunc(d.HereLines, func(l string) bool { return !strings.HasPrefix(l, camera+": ") })
+		}
 	}
 	cards, err := s.checkCards(0)
 	if err != nil {
@@ -800,6 +826,7 @@ type visitData struct {
 	Run, ID            string
 	Big                string
 	Clip               string // the video clip's address, "" for none
+	Frames, Still      string // its frame times' address, and the start of a saved picture's name
 	Pics               []picView
 	Guesses            []guessView
 	CanRight, HasMark  bool
@@ -868,6 +895,9 @@ func (s *Server) visit(w http.ResponseWriter, r *http.Request) {
 		When: e.Start.In(s.loc()).Format(dateFormat) + ", " + vv.Start,
 		Clip: mediaURL(row.ClipFile),
 		Kept: kept[store.VisitRef{Run: run, ID: id}],
+	}
+	if row.ClipFile != "" {
+		d.Frames, d.Still = clipFramesLink(run, id), s.stillName(e.Species, e.NotBird, e.Start)
 	}
 	d.CanDelete = !d.Kept && (e.Closed || run != s.ActiveRun)
 	if e.Species != "" {
