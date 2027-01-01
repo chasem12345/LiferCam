@@ -299,6 +299,8 @@ type Page struct {
 	Next          string // this page's own address, for the actions on it
 	Notice        *notice
 	NoCamera      bool // the day page offers to add one
+	// NoBoxes are the day page's notices for cameras with no box.
+	NoBoxes []noBox
 }
 
 func (s *Server) page(r *http.Request, title, active string) (Page, error) {
@@ -532,7 +534,7 @@ func (s *Server) day(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	} else if len(runs) == 0 {
-		render(w, r, emptyTmpl, Page{Title: "LiferCam", Active: "today", NoCamera: s.noCamera()})
+		render(w, r, emptyTmpl, Page{Title: "LiferCam", Active: "today", NoCamera: s.noCamera(), NoBoxes: s.noBoxes("/")})
 		return
 	}
 	day, asked, err := s.pickDay(r, run.ID)
@@ -670,6 +672,7 @@ func (s *Server) day(w http.ResponseWriter, r *http.Request) {
 	}
 	d.Refresh = d.Live && !d.Sel.On // a reload would lose the ticks
 	d.NoCamera = s.noCamera()
+	d.NoBoxes = s.noBoxes(d.Next)
 	render(w, r, dayTmpl, d)
 }
 

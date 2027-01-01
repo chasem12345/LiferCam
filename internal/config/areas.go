@@ -103,9 +103,11 @@ func CheckAreas(list []core.Area) ([]core.Area, error) {
 
 // SameStreams says whether two cameras are watched in the same way, so that
 // one can stand for the other without starting the camera again. Areas are
-// read as each bird is named and do not count.
+// read as each bird is named and do not count, and nor does WholePicture, which
+// only the pages read.
 func (c Camera) SameStreams(o Camera) bool {
 	c.Areas, o.Areas = "", ""
+	c.WholePicture, o.WholePicture = false, false
 	c.Filter, o.Filter = SoundFilter{}, SoundFilter{} // applied by the listening, live
 	return c == o
 }

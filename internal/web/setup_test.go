@@ -11,9 +11,11 @@ import (
 
 type emptySetup struct{ Setup }
 
-func (emptySetup) HasCamera() bool    { return false }
-func (emptySetup) NameMin() float64   { return 0.5 }
-func (emptySetup) Overview() Overview { return Overview{} }
+func (emptySetup) HasCamera() bool            { return false }
+func (emptySetup) NameMin() float64           { return 0.5 }
+func (emptySetup) Overview() Overview         { return Overview{} }
+func (emptySetup) Unboxed() []string          { return nil }
+func (emptySetup) CameraHasLarge(string) bool { return false }
 func (emptySetup) Test(context.Context, CameraInput) string {
 	return ""
 }

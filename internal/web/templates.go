@@ -149,7 +149,8 @@ func mk(name, text string) *pageTmpl {
 
 const markForm = `<form method="post" action="{{at "/visit/mark"}}"><input type="hidden" name="run" value="{{.Run}}"><input type="hidden" name="id" value="{{.ID}}"><input type="hidden" name="next" value="{{.Next}}">`
 
-var dayTmpl = mk("day", head+`
+var dayTmpl = mk("day", noBoxTmpl+head+`
+{{range .NoBoxes}}<section class="card">{{template "nobox" .}}</section>{{end}}
 {{if .NoCamera}}<section class="card"><b>No camera yet</b><p><a href="{{at "/settings"}}">Open Settings</a> to say where the feeder is and add a camera.</p></section>{{end}}
 <div class="dayhead">
   <div><h1>{{.Day}}</h1>
@@ -368,7 +369,8 @@ var refuseTmpl = mk("refuse", head+`
 <p><a class="btn" href="{{at .Back}}">Go back</a></p>
 `+foot)
 
-var emptyTmpl = mk("empty", head+`
+var emptyTmpl = mk("empty", noBoxTmpl+head+`
 <h1>LiferCam</h1><p>Nothing has been recorded yet.</p>
+{{range .NoBoxes}}<section class="card">{{template "nobox" .}}</section>{{end}}
 {{if .NoCamera}}<section class="card"><b>No camera yet</b><p><a href="{{at "/settings"}}">Open Settings</a> to say where the feeder is and add a camera.</p></section>{{end}}
 `+foot)

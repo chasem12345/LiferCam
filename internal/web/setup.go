@@ -90,6 +90,12 @@ type Setup interface {
 	// when they changed.
 	CameraWindows(name string) []core.Window
 	SetWindows(name string, list []core.Window) error
+	// CameraHasLarge says whether a camera has a large stream to cut boxes from.
+	CameraHasLarge(name string) bool
+	// Unboxed names the cameras that look at the whole picture without the owner
+	// having chosen that; KeepWholePicture notes that the owner has.
+	Unboxed() []string
+	KeepWholePicture(name string) error
 }
 
 // ErrNoCamera is returned by Form for a camera that is not in the settings.
@@ -214,6 +220,7 @@ type CameraCard struct {
 	HasLarge                bool
 	LargeWidth, LargeHeight int
 	Windows                 []core.Window // none for the whole picture
+	WholePicture            bool          // the owner chose the whole picture
 }
 
 // PlaceChoice is one place that can be chosen: Value is "US|US-OK", "US|" for a
@@ -328,6 +335,7 @@ type option struct {
 type cameraView struct {
 	Name, Change, Badge, Class, Since, Last, Failure, Watching, Pictures string
 	Connecting                                                           bool
+	NoBox                                                                *noBox // suggest drawing a box
 }
 
 type settingsData struct {
@@ -369,9 +377,13 @@ type settingsData struct {
 type row struct{ Name, Value string }
 
 var doneLines = map[string]string{
-	"added":   "The camera is added.",
-	"saved":   "The camera is saved.",
-	"removed": "The camera is removed. Its visits and pictures stay.",
+	"added": "The camera is added.",
+	// After step 2 of adding a camera.
+	"addedbox":   "The camera is added. LiferCam looks for birds inside the box.",
+	"addedboxes": "The camera is added. LiferCam looks for birds inside the boxes.",
+	"addedwhole": "The camera is added. LiferCam looks for birds in the whole picture.",
+	"saved":      "The camera is saved.",
+	"removed":    "The camera is removed. Its visits and pictures stay.",
 
 	"camlisten":  "Saved. LiferCam listens to that camera.",
 	"camdeaf":    "Saved. LiferCam does not listen to that camera.",
@@ -419,7 +431,12 @@ func (s *Server) fillSettings(d *settingsData, done string) {
 	d.Only, d.Place, d.PlaceLine, d.Behind = o.Only, o.Place, placeLine(o.Place), o.Box.Behind
 	d.Mics = o.Mics
 	for _, c := range o.Cameras {
-		d.Cameras = append(d.Cameras, s.cameraView(c))
+		v := s.cameraView(c)
+		if len(c.Windows) == 0 && !c.WholePicture {
+			n := noBoxFor(c.Name, "/settings")
+			v.NoBox = &n
+		}
+		d.Cameras = append(d.Cameras, v)
 	}
 	d.Sure = choices(o.Naming.NameMin, []float64{0.5, 0.6, 0.7, 0.8, 0.9}, pct)
 	d.Gap = choices(o.Naming.VisitGapSeconds, []float64{30, 60, 120}, gapText)
@@ -944,7 +961,8 @@ func (s *Server) cameraSave(w http.ResponseWriter, r *http.Request) {
 	case !ok:
 		s.toDraft(w, r, token)
 	case in.Original == "":
-		s.done(w, r, "added")
+		// Step 2: where to look. The name is saved without outer spaces.
+		redirect(w, r, "/settings/camera/where?"+url.Values{"name": {strings.TrimSpace(in.Name)}}.Encode())
 	default:
 		s.done(w, r, "saved")
 	}

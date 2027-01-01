@@ -21,6 +21,23 @@ type windowSetup struct {
 	wins  []core.Window
 	saves int
 	no    error
+	large bool // the camera has a large stream
+	whole bool // the whole picture was chosen
+}
+
+func (s *windowSetup) CameraHasLarge(string) bool { return s.large }
+func (s *windowSetup) KeepWholePicture(string) error {
+	s.whole = len(s.wins) == 0
+	return nil
+}
+func (s *windowSetup) Unboxed() []string {
+	if len(s.wins) == 0 && !s.whole {
+		return []string{"feeder"}
+	}
+	return nil
+}
+func (s *windowSetup) Overview() Overview {
+	return Overview{Cameras: []CameraCard{{Name: "feeder", Windows: s.wins, WholePicture: s.whole}}}
 }
 
 func (s *windowSetup) CameraWindows(string) []core.Window { return s.wins }
@@ -34,6 +51,9 @@ func (s *windowSetup) SetWindows(_ string, list []core.Window) error {
 	}
 	s.saves++
 	s.wins = list
+	if len(list) > 0 {
+		s.whole = false
+	}
 	return nil
 }
 
@@ -45,7 +65,7 @@ func TestTheCameraPageSavesWhereToLook(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer st.Close()
-	setup := &windowSetup{}
+	setup := &windowSetup{large: true}
 	srv := httptest.NewServer((&Server{Store: st, Setup: setup}).Handler())
 	defer srv.Close()
 	_, body := get(t, srv, "/settings/camera?name=feeder")
@@ -67,7 +87,8 @@ func TestTheCameraPageSavesWhereToLook(t *testing.T) {
 	want(t, "saved", body, "Saved. LiferCam looks for birds inside the box.",
 		`name="left" value="20"`, `name="top" value="25"`, `name="right" value="80"`, `name="bottom" value="85"`)
 
-	// The tick box: cut the box from the large stream.
+	// The tick box: cut the box from the large stream. The box was saved without
+	// it, so it stays unticked.
 	if strings.Contains(body, `name="fromlarge" value="1" checked`) || !strings.Contains(body, "Cut the boxes from the large stream") {
 		t.Error("the large-stream tick box is wrong before it is ticked")
 	}
@@ -198,5 +219,143 @@ func TestStatusNamesACamerasBoxes(t *testing.T) {
 	one := `{"x0":0.2,"y0":0.25,"x1":0.8,"y1":0.85}`
 	if n := strings.Count(string(raw), `"windows"`); n != 1 || !strings.Contains(string(raw), `"windows":[`+one+`,`+one+`]`) {
 		t.Errorf("%s", raw)
+	}
+}
+
+// boxServer serves a camera with no box yet.
+func boxServer(t *testing.T, st *store.Store, setup *windowSetup) *httptest.Server {
+	t.Helper()
+	srv := httptest.NewServer((&Server{Store: st, Setup: setup}).Handler())
+	t.Cleanup(srv.Close)
+	return srv
+}
+
+func TestStepTwoAsksWhereToLook(t *testing.T) {
+	st, err := store.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	setup := &windowSetup{large: true}
+	srv := boxServer(t, st, setup)
+
+	_, body := get(t, srv, "/settings/camera/where?name=feeder")
+	want(t, "step", body, "Step 2 of 2: Where to look", "Draw one box around your feeders.",
+		`name="step" value="1"`, `name="fromlarge" value="1" checked`, "Skip: look at the whole picture",
+		"There is no picture yet.", `name="next" value="/settings/camera/where?name=feeder"`, "/settings/window.js")
+	if strings.Contains(body, "<h2>Where to look</h2>") {
+		t.Error("the step page repeats the editor's heading")
+	}
+	// The camera's own page ticks it too while there is no box.
+	if _, body = get(t, srv, "/settings/camera?name=feeder"); !strings.Contains(body, `name="fromlarge" value="1" checked`) || strings.Contains(body, `name="step"`) {
+		t.Error("the camera page: the tick or the step field is wrong")
+	}
+	if code, _ := get(t, srv, "/settings/camera/where"); code != 404 {
+		t.Errorf("no name: %d", code)
+	}
+
+	for done, form := range map[string]url.Values{
+		"addedbox":   boxForm([4]string{"20", "25", "80", "85"}),
+		"addedboxes": boxForm([4]string{"0", "0", "50", "50"}, [4]string{"50", "0", "100", "50"}),
+		"addedwhole": boxForm([4]string{"0", "0", "100", "100"}),
+	} {
+		setup.wins, setup.whole = nil, false
+		form.Set("step", "1")
+		form.Set("fromlarge", "1")
+		code, loc, _ := post(t, srv, "/settings/camera/window", form, nil)
+		if code != http.StatusSeeOther || loc != "/settings?done="+done {
+			t.Errorf("%s: %d %q", done, code, loc)
+		}
+		// Only a choice hides the notice for good, not a Save of the page as it came.
+		if setup.whole {
+			t.Errorf("%s: noted as chosen", done)
+		}
+		_, body := get(t, srv, loc)
+		want(t, done, body, doneLines[done])
+	}
+
+	// Skip, whatever the fields hold.
+	setup.wins = nil
+	form := boxForm([4]string{"x", "", "", ""})
+	form.Set("step", "1")
+	form.Set("whole", "1")
+	code, loc, _ := post(t, srv, "/settings/camera/window", form, nil)
+	if code != http.StatusSeeOther || loc != "/settings?done=addedwhole" || !setup.whole || len(setup.wins) != 0 {
+		t.Errorf("skip: %d %q %t %+v", code, loc, setup.whole, setup.wins)
+	}
+	if code, _, _ := post(t, srv, "/settings/camera/window", form, map[string]string{"Origin": "http://elsewhere.example"}); code != 403 {
+		t.Errorf("cross-site: %d", code)
+	}
+}
+
+func TestWithoutALargeStreamThereIsNoTickBox(t *testing.T) {
+	st, err := store.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	srv := boxServer(t, st, &windowSetup{})
+	for _, p := range []string{"/settings/camera/where?name=feeder", "/settings/camera?name=feeder"} {
+		_, body := get(t, srv, p)
+		if strings.Contains(body, `name="fromlarge"`) || !strings.Contains(body, "This camera has no large stream") {
+			t.Errorf("%s offers the large stream", p)
+		}
+	}
+}
+
+func TestACameraWithNoBoxIsSuggestedOne(t *testing.T) {
+	const line = "The feeder camera looks at the whole picture. Drawing a box around your feeders usually finds about twice as many small birds."
+	for name, record := range map[string]bool{"before any run": false, "with visits": true} {
+		f := newFixture(t)
+		st := f.st
+		if !record {
+			empty, err := store.Open(t.TempDir())
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer empty.Close()
+			st = empty
+		}
+		setup := &windowSetup{}
+		srv := boxServer(t, st, setup)
+		shown := func(when string, on bool) {
+			t.Helper()
+			for _, p := range []string{"/", "/settings"} {
+				if _, body := get(t, srv, p); strings.Contains(body, line) != on {
+					t.Errorf("%s, %s, %s: notice shown %t", name, when, p, !on)
+				}
+			}
+		}
+		shown("no box", true)
+		_, body := get(t, srv, "/settings")
+		want(t, "notice", body, `href="/settings/camera?name=feeder#where"`, "Draw a box", "Don't show again")
+
+		setup.wins = []core.Window{{X1: 0.5, Y1: 0.5}}
+		shown("a box", false)
+
+		setup.wins = nil
+		dismiss := url.Values{"name": {"feeder"}, "next": {"/settings"}}
+		if code, _, _ := post(t, srv, "/settings/camera/wholepicture", dismiss, map[string]string{"Origin": "http://elsewhere.example"}); code != 403 || setup.whole {
+			t.Errorf("cross-site: %d", code)
+		}
+		code, loc, _ := post(t, srv, "/settings/camera/wholepicture", dismiss, nil)
+		if code != http.StatusSeeOther || loc != "/settings" || !setup.whole {
+			t.Fatalf("don't show again: %d %q", code, loc)
+		}
+		shown("dismissed", false)
+
+		setup.whole = false
+		form := url.Values{"name": {"feeder"}, "whole": {"1"}}
+		if code, _, _ := post(t, srv, "/settings/camera/window", form, nil); code != http.StatusSeeOther {
+			t.Fatalf("whole: %d", code)
+		}
+		shown("the whole picture chosen", false)
+	}
+}
+
+func TestACopyThatOnlyShowsSuggestsNoBox(t *testing.T) {
+	f := newFixture(t)
+	if _, body := get(t, f.srv, "/"); strings.Contains(body, "Drawing a box") {
+		t.Error("a copy with no setup suggests a box")
 	}
 }

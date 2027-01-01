@@ -144,3 +144,39 @@ func TestAWindowCutFromTheLargeStreamReadsThatStream(t *testing.T) {
 		t.Errorf("%+v %v", w, err)
 	}
 }
+
+func TestChoosingTheWholePictureSurvivesTheSettingsFile(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "lifercam.json")
+	c := &Config{Cameras: []Camera{{Name: "feeder", URL: "rtsp://10.0.0.5/s1", WholePicture: true}, {Name: "yard", URL: "rtsp://10.0.0.6/s1"}}}
+	if err := Save(path, c); err != nil {
+		t.Fatal(err)
+	}
+	got, err := Load(path, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !got.Cameras[0].WholePicture || got.Cameras[1].WholePicture {
+		t.Errorf("came back as %t and %t", got.Cameras[0].WholePicture, got.Cameras[1].WholePicture)
+	}
+	raw, _ := os.ReadFile(path)
+	if n := strings.Count(string(raw), `"wholePicture"`); n != 1 {
+		t.Errorf("the file has the key %d times, want only where it is true", n)
+	}
+	// It is only for the pages: no camera is started again for it.
+	plain := got.Cameras[0]
+	plain.WholePicture = false
+	if !plain.SameStreams(got.Cameras[0]) {
+		t.Error("the choice would start the camera again")
+	}
+	// A box takes the choice back; no box leaves it.
+	cam := got.Cameras[0]
+	if err := cam.SetBoxes(nil); err != nil || !cam.WholePicture {
+		t.Error("no box took the choice back")
+	}
+	if err := cam.SetBoxes([]core.Window{{X1: 1, Y1: 1}}); err != nil || !cam.WholePicture {
+		t.Error("a box that is the whole picture took the choice back")
+	}
+	if err := cam.SetBoxes([]core.Window{{X1: 0.5, Y1: 0.5}}); err != nil || cam.WholePicture {
+		t.Error("a box left the choice standing")
+	}
+}

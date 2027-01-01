@@ -688,7 +688,7 @@ func TestThePasswordNeverComesBack(t *testing.T) {
 	}
 	form.Set("password", "")
 	form.Set("token", token)
-	if code, next, _ = do("POST", "/settings/camera/save", form); code != 303 || next != "/settings?done=added" {
+	if code, next, _ = do("POST", "/settings/camera/save", form); code != 303 || next != "/settings/camera/where?name=Feeder" {
 		t.Fatalf("save: %d %q", code, next)
 	}
 	select {
@@ -712,6 +712,23 @@ func TestThePasswordNeverComesBack(t *testing.T) {
 		if !strings.Contains(body, w) {
 			t.Errorf("change lacks %q", w)
 		}
+	}
+	// Step 2 of adding: the box editor, the large stream ticked.
+	_, _, body = do("GET", "/settings/camera/where?name=Feeder", nil)
+	for _, w := range []string{"Step 2 of 2: Where to look", `name="fromlarge" value="1" checked`, "Skip: look at the whole picture"} {
+		if !strings.Contains(body, w) {
+			t.Errorf("step 2 lacks %q", w)
+		}
+	}
+	if code, _, _ := do("GET", "/settings/camera/where?name=nobody", nil); code != 404 {
+		t.Errorf("step 2 for no camera: %d", code)
+	}
+	// Changing a camera still ends on Settings, with no step 2.
+	change := url.Values{"original": {"Feeder"}, "name": {"Feeder"}, "brand": {brandReolink}, "address": {"192.168.1.40"}, "user": {"admin"}}
+	_, again, _ := do("POST", "/settings/camera/test", change)
+	change.Set("token", strings.TrimPrefix(again, "/settings/camera?draft="))
+	if code, next, _ := do("POST", "/settings/camera/save", change); code != 303 || next != "/settings?done=saved" {
+		t.Fatalf("change: %d %q", code, next)
 	}
 	// Tests that fail, with the password typed.
 	for _, change := range []url.Values{

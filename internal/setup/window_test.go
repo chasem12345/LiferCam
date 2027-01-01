@@ -159,3 +159,41 @@ func TestSavingThePageUntouchedKeepsTheFile(t *testing.T) {
 		t.Errorf("%d, the file is now\n%s\nand was\n%s", res.StatusCode, after, before)
 	}
 }
+
+func TestTheWholePictureChoiceIsSaved(t *testing.T) {
+	r := newRig(t)
+	r.add(t, input())
+	if got := r.s.Unboxed(); !slices.Equal(got, []string{"Feeder"}) || !r.s.CameraHasLarge("Feeder") {
+		t.Fatalf("a new camera: %v, large %t", got, r.s.CameraHasLarge("Feeder"))
+	}
+	applies := r.box.applies
+	if err := r.s.KeepWholePicture("Feeder"); err != nil {
+		t.Fatal(err)
+	}
+	if len(r.s.Unboxed()) != 0 || !r.saved(t).Cameras[0].WholePicture || !r.s.Overview().Cameras[0].WholePicture || r.box.applies != applies {
+		t.Errorf("not kept, or the cameras were started again (%d)", r.box.applies-applies)
+	}
+	// Changing the camera on its page keeps the choice.
+	f, err := r.s.Form("Feeder", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	f, err = r.s.Form("", r.s.Test(t.Context(), resubmit(f)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := r.s.Save(resubmit(f)); !ok || !r.saved(t).Cameras[0].WholePicture {
+		t.Error("saving the camera lost the choice")
+	}
+	win := core.Window{X0: 0.2, Y0: 0.25, X1: 0.8, Y1: 0.85}
+	if err := r.s.SetWindows("Feeder", []core.Window{win}); err != nil || r.saved(t).Cameras[0].WholePicture {
+		t.Error("a box did not take the choice back")
+	}
+	// A stale "Don't show again" leaves the box alone.
+	if err := r.s.KeepWholePicture("Feeder"); err != nil || r.saved(t).Cameras[0].Window != win || r.saved(t).Cameras[0].WholePicture {
+		t.Error("a camera with a box was changed")
+	}
+	if err := r.s.KeepWholePicture("gone"); err == nil {
+		t.Error("a choice for no camera")
+	}
+}

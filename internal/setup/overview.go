@@ -36,7 +36,7 @@ func (s *Setup) Overview() web.Overview {
 		ClipFolder: s.clipFolder(c), ClipFolderFixed: s.o.ClipFolderFlag != ""}
 	out.HomeAssistant.ProxyFrom, out.HomeAssistant.ProxyFromFixed = s.proxyFrom(c), s.o.ProxyFromFlag != ""
 	for _, cam := range c.Cameras {
-		card := web.CameraCard{Name: cam.Name, State: web.CameraNotWatched, HasLarge: cam.LargeURL != "", FPS: cam.FPS, Windows: cam.Boxes()}
+		card := web.CameraCard{Name: cam.Name, State: web.CameraNotWatched, HasLarge: cam.LargeURL != "", FPS: cam.FPS, Windows: cam.Boxes(), WholePicture: cam.WholePicture}
 		if h, ok := health[cam.Name]; ok {
 			switch h.State {
 			case box.Watching:

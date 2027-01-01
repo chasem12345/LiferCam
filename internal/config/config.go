@@ -46,6 +46,9 @@ type Camera struct {
 	// Windows is used in place of Window when there are two or more. Read and
 	// set both through Boxes and SetBoxes.
 	Windows Windows `json:"windows,omitempty"`
+	// WholePicture says the owner chose to look at the whole picture, so the
+	// pages do not suggest drawing a box. SetBoxes with a box clears it.
+	WholePicture bool `json:"wholePicture,omitzero"`
 	// Deaf says the camera's sound is not listened to ("listen": false;
 	// mics.go).
 	Deaf Deaf `json:"listen,omitempty"`

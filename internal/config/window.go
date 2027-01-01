@@ -137,6 +137,11 @@ func (c *Camera) SetBoxes(list []core.Window) error {
 	case len(list) > 1:
 		c.Windows = newWindows(list)
 	}
+	// A box takes the whole-picture choice back. A "box" that is the whole
+	// picture is no box, so saving an untouched page keeps the choice.
+	if len(c.Boxes()) > 0 {
+		c.WholePicture = false
+	}
 	return nil
 }
 

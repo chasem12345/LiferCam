@@ -11,7 +11,10 @@ kept, the live view and the areas still work on the whole picture.
 
 ## Setting it
 
-On a camera's page under **Settings**, **Where to look**: the boxes lie over the
+Adding a camera asks for it as step 2: draw a box around the feeders and press
+**Save**, or press **Skip: look at the whole picture**.
+
+Later, on a camera's page under **Settings**, **Where to look**: the boxes lie over the
 camera's picture, each with its number. **Add a box** puts down one more, or
 drag on the picture to draw one. Drag a box to move it, or a corner or a side to
 change its size. **Delete box** takes one away. Then press **Save**. **Look at
@@ -20,6 +23,11 @@ A camera can have up to four.
 
 A camera with no box shows one that is the whole picture. Draw on it, or press
 **Add a box**, and the new box takes its place.
+
+Settings and Today point out a camera with no box, with **Draw a box** and
+**Don't show again**. The notice also stays away after **Skip** or **Look at the
+whole picture**, or when the last box is deleted and saved. That is kept with the
+camera as `"wholePicture": true`, and drawing a box takes it out.
 
 With a keyboard, Tab to a box: the arrows move it, Shift and the arrows change
 its size, Delete removes it. The four percentages of each box can also be typed,
@@ -44,7 +52,8 @@ from a program without this setting.
 ### Cut from the large stream
 
 A camera with a large stream can have the boxes cut from that stream: tick **Cut
-the boxes from the large stream**, or write `"fromLarge": true` inside
+the boxes from the large stream** (ticked already while the camera has no box;
+a camera with no large stream has no such tick box), or write `"fromLarge": true` inside
 `"window"`. The program then reads the large stream to look for birds, in place
 of the small one, and shrinks its frames to 640 wide for everything after the
 finder. The finder sees the box in the camera's real detail, not in enlarged

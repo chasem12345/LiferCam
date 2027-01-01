@@ -60,6 +60,9 @@ func (crawlSetup) CameraAreas(string) []core.Area             { return nil }
 func (crawlSetup) SetAreas(string, []core.Area) error         { return nil }
 func (crawlSetup) CameraWindows(string) []core.Window         { return nil }
 func (crawlSetup) SetWindows(string, []core.Window) error     { return nil }
+func (crawlSetup) CameraHasLarge(string) bool                 { return true }
+func (crawlSetup) Unboxed() []string                          { return []string{"feeder"} }
+func (crawlSetup) KeepWholePicture(string) error              { return nil }
 func (crawlSetup) SetLocation(string, string) error           { return nil }
 func (crawlSetup) SetLogLevel(string) error                   { return nil }
 func (crawlSetup) Whereabouts() Whereabouts                   { return Whereabouts{Country: "US", State: "US-OK"} }

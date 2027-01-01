@@ -2,7 +2,8 @@ package web
 
 // "Where to look": the parts of a camera's picture birds are looked for in,
 // drawn as boxes on the camera's Settings page, or typed as four numbers a box
-// where there are no scripts.
+// where there are no scripts. It is also step 2 of adding a camera, and the
+// pages suggest it for a camera that has no box.
 
 import (
 	"errors"
@@ -19,6 +20,63 @@ import (
 func (s *Server) windowRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /settings/window.js", s.windowScript)
 	mux.HandleFunc("POST /settings/camera/window", private(s.guard(s.needSetup(s.saveWindow))))
+	mux.HandleFunc("GET /settings/camera/where", private(s.needSetup(s.boxStepPage)))
+	mux.HandleFunc("POST /settings/camera/wholepicture", private(s.guard(s.needSetup(s.keepWholePicture))))
+}
+
+// noBox is the notice for a camera that looks at the whole picture.
+type noBox struct{ Name, Link, Next string }
+
+// noBoxFor is the notice for a camera, on the page at next.
+func noBoxFor(name, next string) noBox {
+	return noBox{Name: name, Link: "/settings/camera?" + url.Values{"name": {name}}.Encode() + "#where", Next: next}
+}
+
+// noBoxes are the notices of the day page at next.
+func (s *Server) noBoxes(next string) []noBox {
+	if s.Setup == nil {
+		return nil
+	}
+	var out []noBox
+	for _, name := range s.Setup.Unboxed() {
+		out = append(out, noBoxFor(name, next))
+	}
+	return out
+}
+
+func (s *Server) keepWholePicture(w http.ResponseWriter, r *http.Request) {
+	if err := s.Setup.KeepWholePicture(r.PostFormValue("name")); err != nil {
+		s.refuse(w, r, err.Error())
+		return
+	}
+	redirectBack(w, r)
+}
+
+func (s *Server) boxStepPage(w http.ResponseWriter, r *http.Request) {
+	name := r.URL.Query().Get("name")
+	if name == "" {
+		http.NotFound(w, r)
+		return
+	}
+	if _, err := s.Setup.Form(name, ""); errors.Is(err, ErrNoCamera) {
+		http.NotFound(w, r)
+		return
+	} else if err != nil {
+		s.refuse(w, r, err.Error())
+		return
+	}
+	pg, err := s.page(r, "Where to look · LiferCam", "settings")
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	e := s.windowEditor(r, name)
+	e.Step, e.Saved = true, ""
+	e.Next = "/settings/camera/where?" + url.Values{"name": {name}}.Encode()
+	render(w, r, boxStepTmpl, struct {
+		Page
+		Window *windowEditor
+	}{pg, e})
 }
 
 // windowEditor is the "Where to look" part of a camera's page.
@@ -31,7 +89,10 @@ type windowEditor struct {
 	Blank     windowRow // what the script copies for a new box
 	Max       int
 	FromLarge bool   // cut the boxes from the large stream
+	HasLarge  bool   // there is a large stream to cut them from
 	Saved     string // the confirmation, "" for none
+	Step      bool   // step 2 of adding a camera
+	Next      string // where a refusal goes back to
 }
 
 // windowRow is one box in percent of the picture.
@@ -53,7 +114,10 @@ func anyFromLarge(list []core.Window) bool {
 
 func (s *Server) windowEditor(r *http.Request, camera string) *windowEditor {
 	all := s.Setup.CameraWindows(camera)
-	e := &windowEditor{Camera: camera, Max: core.MaxWindows, FromLarge: anyFromLarge(all)}
+	e := &windowEditor{Camera: camera, Max: core.MaxWindows, HasLarge: s.Setup.CameraHasLarge(camera), Next: "/settings"}
+	// The large stream is the better choice, so it is ticked until boxes say
+	// otherwise.
+	e.FromLarge = anyFromLarge(all) || len(all) == 0 && e.HasLarge
 	shown := all
 	if len(shown) == 0 {
 		shown = []core.Window{{X1: 1, Y1: 1}}
@@ -158,9 +222,28 @@ func (s *Server) saveWindow(w http.ResponseWriter, r *http.Request) {
 		s.refuse(w, r, err.Error())
 		return
 	}
+	// The whole-picture button, or every box deleted, is a choice: the pages no
+	// longer suggest a box.
+	if r.PostFormValue("whole") != "" || len(list) == 0 {
+		if err := s.Setup.KeepWholePicture(name); err != nil {
+			s.refuse(w, r, err.Error())
+			return
+		}
+	}
 	done := "window"
 	if len(list) == 0 || len(list) == 1 && list[0].Whole() {
 		done = "wholepicture"
+	}
+	if r.PostFormValue("step") != "" {
+		switch {
+		case done == "wholepicture":
+			s.done(w, r, "addedwhole")
+		case len(list) > 1:
+			s.done(w, r, "addedboxes")
+		default:
+			s.done(w, r, "addedbox")
+		}
+		return
 	}
 	redirect(w, r, "/settings/camera?"+url.Values{"name": {name}, "done": {done}}.Encode()+"#where")
 }
@@ -210,15 +293,18 @@ const windowTmpl = `{{define "windowrow"}}<fieldset class="wrow">
 .sides input { width: 7em; }
 </style>
 <section class="card narrow" id="where" style="margin-top:16px">
-<h2>Where to look</h2>
+{{if .Step}}<p>Draw one box around your feeders. A smaller box makes small birds bigger for the finder, so it finds more of them. Birds outside the box are not seen. You can change it any time on the camera's page.</p>
+<p class="dim">A box is at least a quarter of the picture wide and high.</p>
+{{else}}<h2>Where to look</h2>
 <p class="dim">LiferCam looks for birds only inside the boxes. A smaller box makes small birds easier to find, because the finder sees them larger. Birds outside every box are not seen.</p>
-<p class="dim">Draw one box for each place birds come to, up to {{.Max}}. Boxes may overlap, and a bird seen in two boxes is counted once. Each box is at least a quarter of the picture wide and high, and each one needs more processor time.</p>
+<p class="dim">Draw one box for each place birds come to, up to {{.Max}}. Boxes may overlap, and a bird seen in two boxes is counted once. Each box is at least a quarter of the picture wide and high, and each one needs more processor time.</p>{{end}}
 {{if .Saved}}<p class="goodtext" role="status">{{.Saved}}</p>{{end}}
-<form method="post" action="{{at "/settings/camera/window"}}" id="windowform" data-still="{{at .Still}}" data-max="{{.Max}}">
-  <input type="hidden" name="name" value="{{.Camera}}"><input type="hidden" name="next" value="/settings">
+<form method="post" action="{{at "/settings/camera/window"}}" id="windowform" data-still="{{if .Still}}{{at .Still}}{{end}}" data-max="{{.Max}}">
+  <input type="hidden" name="name" value="{{.Camera}}"><input type="hidden" name="next" value="{{.Next}}">
+  {{if .Step}}<input type="hidden" name="step" value="1">{{end}}
   <input type="hidden" name="none" id="wnone" value="">
   <div id="wstage" hidden><img id="wpic" alt="The picture from the camera"><canvas id="wshade" width="1000" height="1000"></canvas></div>
-  <p class="dim" id="wnote" role="status"></p>
+  <p class="dim" id="wnote" role="status">{{if not .Still}}There is no picture yet. The box can still be typed as numbers.{{end}}</p>
   <div id="wrows">
     {{range .Rows}}{{template "windowrow" .}}{{end}}
     {{if .Spare}}<noscript><p class="dim">For one more box, fill in the next four. To delete a box, empty its four.</p>
@@ -232,14 +318,20 @@ const windowTmpl = `{{define "windowrow"}}<fieldset class="wrow">
   <p class="dim" id="wempty" role="status" hidden>There is no box, so LiferCam will look at the whole picture.</p>
   <p id="wmore" hidden><button type="button" id="wadd">Add a box</button> <span class="dim" id="wfull" hidden>A camera can have at most {{.Max}} boxes.</span></p>
   <template id="wblank">{{template "windowrow" .Blank}}</template>
-  <p><label><input type="checkbox" name="fromlarge" value="1"{{if .FromLarge}} checked{{end}}> Cut the boxes from the large stream</label><br>
-  <span class="dim">For a camera that has a large stream. The finder then sees the boxes in real detail and finds more small birds. It costs about half a processor core more for each camera.</span></p>
+  {{if .HasLarge}}<p><label><input type="checkbox" name="fromlarge" value="1"{{if .FromLarge}} checked{{end}}> Cut the boxes from the large stream</label><br>
+  <span class="dim">The finder then sees the boxes in real detail and finds more small birds. It costs about half a processor core more for each camera.</span></p>
+  {{else}}{{if .FromLarge}}<input type="hidden" name="fromlarge" value="1">{{end}}<p class="dim">This camera has no large stream, so the boxes are cut from the stream LiferCam watches.</p>{{end}}
   <div class="dim">Saving starts this camera again.</div>
-  <div class="btns"><button class="primary">Save</button><button name="whole" value="1" formnovalidate>Look at the whole picture</button></div>
+  <div class="btns"><button class="primary">Save</button><button name="whole" value="1" formnovalidate>{{if .Step}}Skip: look at the whole picture{{else}}Look at the whole picture{{end}}</button></div>
 </form>
 </section>
 <script src="{{at "/settings/window.js"}}"></script>
 {{end}}{{end}}`
+
+// noBoxTmpl is the notice for a camera with no box, on Settings and Today.
+const noBoxTmpl = `{{define "nobox"}}<p>The {{.Name}} camera looks at the whole picture. Drawing a box around your feeders usually finds about twice as many small birds.</p>
+<div class="btns"><a class="btn" href="{{at .Link}}">Draw a box</a>
+<form method="post" action="{{at "/settings/camera/wholepicture"}}"><input type="hidden" name="name" value="{{.Name}}"><input type="hidden" name="next" value="{{.Next}}"><button>Don't show again</button></form></div>{{end}}`
 
 // windowJS puts the boxes on the picture, to be drawn, moved and resized with
 // pointer events, so a mouse, a pen and a finger are one and the same. The
@@ -438,10 +530,10 @@ const windowJS = `"use strict";
   });
   img.addEventListener("error", function () {
     note.textContent = "No picture from the camera yet.";
-    if (++tries < 10) setTimeout(load, 2000);
+    // A camera just added can take a while to give its first picture.
+    if (++tries < 30) setTimeout(load, 2000);
   });
   function load() { img.src = form.dataset.still + "?t=" + Date.now(); }
   if (form.dataset.still) load();
-  else note.textContent = "This copy watches no camera, so there is no picture.";
 })();
 `

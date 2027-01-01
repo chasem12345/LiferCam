@@ -256,6 +256,8 @@ for each stream named under `go2rtc: streams:` in Frigate's settings, that
    `rtsp://<frigate_host>:8554/feeder_sub`, large stream
    `rtsp://<frigate_host>:8554/feeder`. Press Test: it shows a picture from
    each stream and says whether the camera's sound comes through.
+4. Press **Add this camera**, then draw a box around the feeders as step 2 asks
+   ([window.md](window.md)).
 
 Frigate copies the video as the camera sends it. Whether the sound comes
 through depends on how the stream is written in Frigate's settings; Test tells.

@@ -88,11 +88,13 @@ Model files that are missing from the models folder are downloaded first
   pictures of its longest sighting, the smaller box where two overlap. Saving
   areas does not start the camera again. Earlier visits are not filled in.
   Drawing needs JavaScript.
-- **Where to look:** on a camera's page, up to four boxes that birds are looked
-  for in, drawn on its picture ([docs/window.md](docs/window.md)). A smaller box
-  makes small birds easier to find; birds outside every box are not seen. Saving
-  a change starts the camera again. A tick box cuts the boxes from the large
-  stream, for more detail at more cost.
+- **Where to look:** step 2 of adding a camera, and later on the camera's page:
+  up to four boxes that birds are looked for in, drawn on its picture
+  ([docs/window.md](docs/window.md)). A smaller box makes small birds easier to
+  find; birds outside every box are not seen. Saving a change starts the camera
+  again. A tick box cuts the boxes from the large stream, for more detail at
+  more cost; it starts ticked when the camera has one. A camera with no box is
+  pointed out on Settings and Today until you draw one or say not to.
 - **Microphones:** add a microphone with no camera, and choose which cameras
   and microphones are listened to ([docs/sound.md](docs/sound.md)).
 - **Sound:** listen for birds or not, and which model names what is heard

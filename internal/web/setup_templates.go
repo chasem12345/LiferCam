@@ -1,6 +1,6 @@
 package web
 
-var settingsTmpl = mk("settings", whereTmpl+head+`
+var settingsTmpl = mk("settings", noBoxTmpl+whereTmpl+head+`
 <h1>Settings</h1>
 {{if .Off}}<p>This copy only shows earlier days, so there is nothing to set up here.</p>{{else}}
 {{if .Done}}<div class="banner" role="status"><span>{{.Done}}</span></div>{{end}}
@@ -16,6 +16,7 @@ var settingsTmpl = mk("settings", whereTmpl+head+`
       {{if .Watching}}<div>{{.Watching}}</div>{{end}}
       {{if .Pictures}}<div>{{.Pictures}}</div>{{end}}
       {{if .Connecting}}<div class="dim">Reload this page in a moment to see how it went.</div>{{end}}
+      {{with .NoBox}}{{template "nobox" .}}{{end}}
     </div>
     <div class="btns"><a class="btn" href="{{at .Change}}">Change</a>
       <details class="more"><summary class="btn">Remove</summary>
@@ -187,6 +188,15 @@ var settingsTmpl = mk("settings", whereTmpl+head+`
 </div>{{end}}
 <p><a href="{{at "/notices"}}">Open-source notices</a></p>
 {{with .About}}<p class="dim">{{.}}</p>{{end}}
+`+foot)
+
+// boxStepTmpl is step 2 of adding a camera.
+var boxStepTmpl = mk("boxstep", windowTmpl+head+`
+<div class="narrow">
+<h1>Step 2 of 2: Where to look</h1>
+<p class="dim">The {{.Window.Camera}} camera is added.</p>
+</div>
+{{template "window" .}}
 `+foot)
 
 var cameraTmpl = mk("camera", areasTmpl+windowTmpl+head+`
