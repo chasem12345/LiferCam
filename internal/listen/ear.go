@@ -13,10 +13,11 @@ import (
 	"time"
 
 	"lifercam/internal/child"
+	"lifercam/internal/config"
 	"lifercam/internal/sound"
 )
 
-// Ear listens to one camera.
+// Ear listens to one camera or microphone.
 type Ear struct {
 	h      *Hub
 	cam    Camera
@@ -117,6 +118,9 @@ func (e *Ear) Health() Health {
 	if why != "" {
 		out.State, out.Why = NotListening, why
 	}
+	if e.cam.Mic {
+		out.Why = micWhy(out.Why)
+	}
 	c := e.h.counters(e.cam.Name)
 	out.Windows, out.Dropped = c.windows, c.dropped
 	if c.windows > 0 {
@@ -131,12 +135,29 @@ func (e *Ear) set(state, why string) {
 	e.h.mu.Unlock()
 }
 
+// micWhy words a reason for a microphone.
+func micWhy(why string) string {
+	switch why {
+	case WhyWaiting:
+		return "waiting for the microphone's sound"
+	case WhyNoSound:
+		return "this microphone sends no sound"
+	case WhyStopped:
+		return "the microphone's sound stopped; trying again"
+	}
+	return why
+}
+
 // supervise opens the camera's sound, reads it, and opens it again when it
 // stops.
 func (e *Ear) supervise(ctx context.Context) {
 	defer close(e.read)
 	o := &e.h.o
 	backoff := o.BackoffMin
+	noun := "camera" // what the log calls the source
+	if e.cam.Mic {
+		noun = "microphone"
+	}
 	silent := 0 // openings in a row that gave no sound at all until they were cut short
 	for ctx.Err() == nil {
 		why, changed := e.h.blocked()
@@ -146,7 +167,7 @@ func (e *Ear) supervise(ctx context.Context) {
 			continue
 		}
 		e.set(NotListening, WhyWaiting)
-		o.Log.Debug("the camera's sound is being opened", "camera", e.cam.Name)
+		o.Log.Debug("the "+noun+"'s sound is being opened", noun, e.cam.Name)
 		started := time.Now()
 		var again <-chan struct{} // the watcher starting anew may bring sound
 		if e.cam.Shared != nil {
@@ -171,7 +192,7 @@ func (e *Ear) supervise(ctx context.Context) {
 		// as a camera with no sound, and not opened again every minute.
 		if errors.Is(err, ErrNoSound) || silent >= 2 {
 			e.set(NoSound, WhyNoSound)
-			o.Log.Info("this camera sends no sound", "camera", e.cam.Name, "askingAgainIn", o.NoSoundWait.String())
+			o.Log.Info("this "+noun+" sends no sound", noun, e.cam.Name, "askingAgainIn", o.NoSoundWait.String())
 			pause(ctx, changed, o.NoSoundWait, again)
 			continue
 		}
@@ -183,7 +204,7 @@ func (e *Ear) supervise(ctx context.Context) {
 		if err != nil {
 			text = e.hide(err.Error())
 		}
-		o.Log.Warn("the camera's sound stopped; it will be opened again", "camera", e.cam.Name, "after", time.Since(started).Round(time.Second), "error", text)
+		o.Log.Warn("the "+noun+"'s sound stopped; it will be opened again", noun, e.cam.Name, "after", time.Since(started).Round(time.Second), "error", text)
 		pause(ctx, nil, backoff, nil)
 		backoff = min(backoff*2, o.BackoffMax)
 	}
@@ -335,18 +356,23 @@ type Stream interface {
 	Wait() error
 }
 
-// ffmpegArgs are ffmpeg's arguments for a camera: only the first sound track,
-// decoded and resampled as docs/sound.md says, to standard output.
+// ffmpegArgs are ffmpeg's arguments for a source: only the first sound track,
+// decoded and resampled as docs/sound.md says, to standard output. An address
+// "alsa:<device>" is a microphone on this computer.
 func ffmpegArgs(cam Camera) []string {
 	args := []string{"-hide_banner", "-nostdin", "-loglevel", "error"}
-	if strings.HasPrefix(strings.ToLower(cam.URL), "rtsp") {
+	input := cam.URL
+	if device, ok := strings.CutPrefix(cam.URL, config.ALSAPrefix); ok {
+		input = device
+		args = append(args, "-f", "alsa")
+	} else if strings.HasPrefix(strings.ToLower(cam.URL), "rtsp") {
 		transport := cam.Transport
 		if transport == "" {
 			transport = "tcp"
 		}
 		args = append(args, "-rtsp_transport", transport, "-timeout", "10000000")
 	}
-	return append(args, "-i", cam.URL, "-map", "0:a:0", "-vn",
+	return append(args, "-i", input, "-map", "0:a:0", "-vn",
 		"-af", "aresample=32000,aformat=sample_fmts=s16:channel_layouts=mono",
 		"-f", "s16le", "-flush_packets", "1", "pipe:1")
 }

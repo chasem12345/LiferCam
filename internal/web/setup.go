@@ -73,6 +73,14 @@ type Setup interface {
 	// Still is the picture taken by a test.
 	Still(token string) (jpeg []byte, ok bool)
 	Remove(name string) error
+	// SetCameraListen sets whether one camera's sound is listened to.
+	SetCameraListen(name string, on bool) error
+	// MicForm is what the microphone page shows: for adding (name "") or
+	// changing the microphone called name.
+	MicForm(name string) (MicForm, error)
+	// SaveMic adds or changes a microphone.
+	SaveMic(in MicInput) error
+	RemoveMic(name string) error
 	// CameraAreas are the named areas of a camera's picture; SetAreas saves
 	// them without starting the camera again.
 	CameraAreas(name string) []core.Area
@@ -106,6 +114,7 @@ type CameraForm struct {
 	Address, User           string
 	SmallURL, LargeURL      string
 	HasPassword             bool // a password is held; an empty box keeps it
+	Listen                  bool // the camera's sound is listened to
 	KeepSmall, KeepLarge    bool // the saved address is not shown; an empty box keeps it
 	Token, Problem, Missing string
 	Result                  *TestResult
@@ -132,6 +141,7 @@ type StreamSeen struct {
 // Overview is the Settings page.
 type Overview struct {
 	Cameras []CameraCard
+	Mics    []MicCard
 	Only    string // this copy was started to watch only this camera
 	Place   PlaceView
 	Naming  NamingView
@@ -173,9 +183,11 @@ type SoundView struct {
 	Cameras []SoundCamera
 }
 
-// SoundCamera is how listening to one camera is going.
+// SoundCamera is how listening to one camera or microphone is going.
 type SoundCamera struct {
 	Name, State, Why string
+	Mic              bool // a microphone of its own
+	Off              bool // switched off for this one
 	Windows, Dropped int64
 	WindowMS         float64
 }
@@ -260,6 +272,7 @@ func private(h http.HandlerFunc) http.HandlerFunc {
 func (s *Server) setupRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /settings", private(s.settings))
 	mux.HandleFunc("GET /settings/camera", private(s.cameraPage))
+	mux.HandleFunc("GET /settings/mic", private(s.micPage))
 	mux.HandleFunc("GET /settings/camera/still", private(s.cameraStill))
 	for path, h := range map[string]http.HandlerFunc{
 		"/settings/place":   s.setPlace,
@@ -275,6 +288,9 @@ func (s *Server) setupRoutes(mux *http.ServeMux) {
 		"/settings/camera/test":        s.cameraTest,
 		"/settings/camera/save":        s.cameraSave,
 		"/settings/camera/remove":      s.cameraRemove,
+		"/settings/camera/listen":      s.cameraListen,
+		"/settings/mic/save":           s.micSave,
+		"/settings/mic/remove":         s.micRemove,
 	} {
 		mux.HandleFunc("POST "+path, private(s.guard(s.needSetup(h))))
 	}
@@ -320,6 +336,7 @@ type settingsData struct {
 	About     string // the version and build, for the foot of the page
 	Done      string
 	Cameras   []cameraView
+	Mics      []MicCard
 	Only      string
 	Place     PlaceView
 	PlaceLine string
@@ -354,17 +371,23 @@ var doneLines = map[string]string{
 	"added":   "The camera is added.",
 	"saved":   "The camera is saved.",
 	"removed": "The camera is removed. Its visits and pictures stay.",
-	"place":   "Saved. Names now go by the new place.",
-	"naming":  "Saved. The cameras started again with the new settings.",
-	"keeping": "Saved. Older pictures are cleared within an hour.",
-	"keepall": "Saved. Every picture is kept.",
-	"clips":   "Saved. New visits get a clip.",
-	"noclips": "Saved. No new clips are made.",
-	"ha":      "Saved. LiferCam is connecting to the broker.",
-	"haoff":   "Saved. Nothing is sent to Home Assistant.",
-	"hatest":  "Sent one test event to Home Assistant: a Bird visit of type test, for a bird called Test bird. An alert that takes test events fires now.",
-	"sound":   "Saved. LiferCam listens for birds.",
-	"nosound": "Saved. LiferCam does not listen.",
+
+	"camlisten":  "Saved. LiferCam listens to that camera.",
+	"camdeaf":    "Saved. LiferCam does not listen to that camera.",
+	"micadded":   "The microphone is added.",
+	"micsaved":   "The microphone is saved.",
+	"micremoved": "The microphone is removed. What it heard stays.",
+	"place":      "Saved. Names now go by the new place.",
+	"naming":     "Saved. The cameras started again with the new settings.",
+	"keeping":    "Saved. Older pictures are cleared within an hour.",
+	"keepall":    "Saved. Every picture is kept.",
+	"clips":      "Saved. New visits get a clip.",
+	"noclips":    "Saved. No new clips are made.",
+	"ha":         "Saved. LiferCam is connecting to the broker.",
+	"haoff":      "Saved. Nothing is sent to Home Assistant.",
+	"hatest":     "Sent one test event to Home Assistant: a Bird visit of type test, for a bird called Test bird. An alert that takes test events fires now.",
+	"sound":      "Saved. LiferCam listens for birds.",
+	"nosound":    "Saved. LiferCam does not listen.",
 
 	"speciesinfo":   "Saved. A bird's page may ask for its text and photos.",
 	"nospeciesinfo": "Saved. LiferCam asks nobody about birds.",
@@ -393,6 +416,7 @@ func (s *Server) fillSettings(d *settingsData, done string) {
 	d.HA = s.haForm(o.HomeAssistant)
 	d.Done = doneLines[done]
 	d.Only, d.Place, d.PlaceLine, d.Behind = o.Only, o.Place, placeLine(o.Place), o.Box.Behind
+	d.Mics = o.Mics
 	for _, c := range o.Cameras {
 		d.Cameras = append(d.Cameras, s.cameraView(c))
 	}
@@ -715,16 +739,24 @@ func soundLines(v SoundView) []string {
 	case v.Broken:
 		return []string{"Not listening: the sound files could not be loaded. The log says why."}
 	case len(v.Cameras) == 0:
-		return []string{"No camera is being watched, so there is nothing to listen to."}
+		return []string{"No camera is being watched and no microphone is set up, so there is nothing to listen to."}
 	}
 	var out []string
 	for _, c := range v.Cameras {
 		line := c.Name + ": " + c.State + "."
 		switch {
+		case c.Off:
+			line = c.Name + ": not listened to (switched off for this camera)."
+			if c.Mic {
+				line = c.Name + ": not listened to (switched off for this microphone)."
+			}
 		case c.State == "not listening" && c.Why != "":
 			line = c.Name + ": not listening, " + c.Why + "."
 		case c.State == "no sound":
 			line = c.Name + ": this camera sends no sound."
+			if c.Mic {
+				line = c.Name + ": this microphone sends no sound."
+			}
 		}
 		if c.Windows > 0 {
 			line += fmt.Sprintf(" %s of %s seconds scored, %d dropped, %.0f ms each.", plural(int(c.Windows), "window", "windows"), seconds, c.Dropped, c.WindowMS)

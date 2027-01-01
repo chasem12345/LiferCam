@@ -95,6 +95,8 @@ type Deps struct {
 	// address and password out of a text. The ear has its own goroutines: what
 	// it does never holds up the pictures.
 	Listen func(ctx context.Context, cam config.Camera, hide func(string) string) Ear
+	// ListenMic is Listen for a microphone of its own (mics.go). It may be nil.
+	ListenMic func(ctx context.Context, mic config.Mic, hide func(string) string) Ear
 	// Options builds a camera's pipeline settings: the naming bars, the "never
 	// recorded here" rule, the regulars. The box fills in the camera's name, the
 	// large stream and where its track numbers carry on.
@@ -169,6 +171,7 @@ type Box struct {
 	applyMu sync.Mutex
 	mu      sync.RWMutex
 	order   []*camera
+	mics    []*micEar                // the microphones listened to (mics.go)
 	tracks  map[string]*atomic.Int64 // by camera name
 	closed  bool
 }
@@ -311,11 +314,15 @@ func (b *Box) Close() {
 	defer b.applyMu.Unlock()
 	b.mu.Lock()
 	b.closed = true
-	order := b.order
+	order, mics := b.order, b.mics
+	b.mics = nil
 	b.mu.Unlock()
 	b.stop()
 	for _, c := range order {
 		<-c.done
+	}
+	for _, m := range mics {
+		m.ear.Close()
 	}
 }
 
@@ -477,8 +484,11 @@ func (c *camera) status() pipeline.Status {
 
 // scrub takes every address, user name and password of this camera out of
 // text from ffmpeg, the network or the system.
-func (c *camera) scrub(text string) string {
-	for _, u := range []string{c.cfg.URL, c.cfg.LargeURL} {
+func (c *camera) scrub(text string) string { return scrubbed(text, c.cfg.URL, c.cfg.LargeURL) }
+
+// scrubbed is text without those addresses, their parts or any other address.
+func scrubbed(text string, addresses ...string) string {
+	for _, u := range addresses {
 		if u == "" {
 			continue
 		}
@@ -650,7 +660,7 @@ func (c *camera) run(ctx context.Context) {
 
 	// The sound is heard whether or not there is a picture, so it starts first
 	// and is closed last.
-	if d.Listen != nil {
+	if d.Listen != nil && c.cfg.Listens() {
 		if ear := d.Listen(ctx, c.cfg, c.scrub); ear != nil {
 			c.mu.Lock()
 			c.ear = ear

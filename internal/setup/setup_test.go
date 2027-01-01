@@ -76,6 +76,19 @@ type fakeBox struct {
 	applies   int
 	refreshes int
 	health    []box.Health
+	mics      []config.Mic
+	micHealth []box.MicHealth
+}
+
+func (b *fakeBox) ApplyMics(m []config.Mic) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.mics = slices.Clone(m)
+}
+func (b *fakeBox) MicHealth() []box.MicHealth {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return slices.Clone(b.micHealth)
 }
 
 func (b *fakeBox) Apply(c []config.Camera) {

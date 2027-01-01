@@ -163,6 +163,7 @@ and licence texts in the same file.
 | FFmpeg 7.1.6, built from its release (`ffmpeg`, `ffprobe` and libraries) | cameras, clips, sound | LGPL-2.1-or-later | https://ffmpeg.org/legal.html ; `LICENSE.md` and `COPYING.LGPLv2.1` in the release; in the image, `ffmpeg -L` | verbatim: "Most files in FFmpeg are under the GNU Lesser General Public License version 2.1 or later" | Licence text, IJG credit, source and how it was built. Yes: `/usr/share/doc/lifercam/ffmpeg/`, `/notices` |
 | OpenSSL 3, Debian's `libssl3t64` | `rtsps://` cameras | Apache-2.0 | `/usr/share/doc/libssl3t64/copyright` in the image | verbatim: "Apache-2.0" | Licence text, in the image. See below |
 | zlib, Debian's `zlib1g` | used by ffmpeg | Zlib | `/usr/share/doc/zlib1g/copyright` in the image | verbatim: the file is there | Nothing for a binary |
+| ALSA library (alsa-lib), Debian's `libasound2t64` | USB microphones, used by ffmpeg | LGPL-2.1-or-later | https://raw.githubusercontent.com/alsa-project/alsa-lib/v1.2.14/src/pcm/pcm.c (read 1 January 2027); `/usr/share/doc/libasound2t64/copyright` in the image | verbatim: "either version 2.1 of the License, or (at your option) any later version" | Licence text, in the image and `/notices`. Shared library, so it can be replaced. Source point 1 |
 | Debian trixie-slim and its packages | the system | each package's own; GPL and LGPL among them | `/usr/share/doc/*/copyright` in the image | verbatim: the files are there | Each package's terms. The files are in the image; source point 1 |
 
 The build stages (`golang:1.27.4-trixie`, and the one that compiles FFmpeg)
@@ -192,7 +193,7 @@ FFmpeg, and says it is not the only way to comply. Each item:
 | Say it in the program's about box | The Open-source notices page says it |
 | Say it in the EULA; say FFmpeg is not ours; do not forbid reverse engineering; the same in every language | **By hand**: there is no EULA yet |
 | Spell it FFmpeg; do not rename its libraries | Done |
-| The same for any LGPL library built into FFmpeg | None is. OpenSSL and zlib are not LGPL |
+| The same for any LGPL library built into FFmpeg | None is built in. The ALSA library (LGPL 2.1 or later) is linked as Debian's shared library, unchanged; its source is Debian's (point 1). OpenSSL and zlib are not LGPL |
 | Use no GPL library | None |
 
 `LICENSE.md` of the release also asks a binary that is handed out to credit the

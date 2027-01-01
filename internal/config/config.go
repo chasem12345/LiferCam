@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 
 	"lifercam/internal/core"
@@ -45,6 +46,9 @@ type Camera struct {
 	// Windows is used in place of Window when there are two or more. Read and
 	// set both through Boxes and SetBoxes.
 	Windows Windows `json:"windows,omitempty"`
+	// Deaf says the camera's sound is not listened to ("listen": false;
+	// mics.go).
+	Deaf Deaf `json:"listen,omitempty"`
 }
 
 // Config is the whole settings file. Paths may start with "~/".
@@ -78,6 +82,9 @@ type Config struct {
 	// Threads is how many CPU threads one model run may use; 0 picks a default.
 	Threads int      `json:"threads"`
 	Cameras []Camera `json:"cameras"`
+	// Mics are microphones without a picture (mics.go). Their names and the
+	// cameras' are all different: what is heard is saved by name.
+	Mics []Mic `json:"mics,omitempty"`
 
 	// GPU says which models run on an NVIDIA graphics card: "off" (the
 	// default, also ""), "finder" or "all" (gpu.go).
@@ -258,6 +265,11 @@ func (c *Config) Defaults() {
 			c.Cameras[i].Transport = "tcp"
 		}
 	}
+	for i := range c.Mics {
+		if _, usb := c.Mics[i].Device(); !usb && c.Mics[i].Transport == "" {
+			c.Mics[i].Transport = "tcp"
+		}
+	}
 }
 
 // Load reads the settings file at path ("" means DefaultPath). A missing file
@@ -344,6 +356,20 @@ func Load(path string, missingOK bool) (*Config, error) {
 		}
 		if err := c.Cameras[i].SetBoxes(cam.Windows.List()); err != nil {
 			return nil, fmt.Errorf("the settings file %s, under the windows of camera %q: %w", path, cam.Name, err)
+		}
+	}
+	// A microphone's address is never quoted: it may hold a password.
+	for i, mic := range c.Mics {
+		if mic.Name == "" {
+			return nil, fmt.Errorf("the settings file %s has a microphone with no name", path)
+		}
+		taken := func(name string) bool { return strings.EqualFold(name, mic.Name) }
+		if slices.ContainsFunc(c.Cameras, func(cam Camera) bool { return taken(cam.Name) }) ||
+			slices.ContainsFunc(c.Mics[:i], func(m Mic) bool { return taken(m.Name) }) {
+			return nil, fmt.Errorf("the settings file %s uses the name %q twice: every camera and microphone needs a name of its own", path, mic.Name)
+		}
+		if device, usb := mic.Device(); mic.URL == "" || (usb && device == "") {
+			return nil, fmt.Errorf("the settings file %s: the microphone %q has no address", path, mic.Name)
 		}
 	}
 	return c, nil

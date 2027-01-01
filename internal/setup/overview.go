@@ -14,6 +14,7 @@ import (
 
 	"lifercam/internal/birdid"
 	"lifercam/internal/box"
+	"lifercam/internal/listen"
 	"lifercam/internal/web"
 )
 
@@ -59,12 +60,37 @@ func (s *Setup) Overview() web.Overview {
 		st := s.o.Sound.Status()
 		out.Sound.Missing, out.Sound.Broken, out.Sound.LeftOut = st.Missing, st.Broken, st.LeftOut
 		out.Sound.Window, out.Sound.Fetch = st.Window, st.Fetch
+		heard := func(name string, mic bool, h listen.Health) {
+			out.Sound.Cameras = append(out.Sound.Cameras, web.SoundCamera{Name: name, Mic: mic, State: h.State, Why: h.Why,
+				Windows: h.Windows, Dropped: h.Dropped, WindowMS: h.WindowMS})
+		}
 		for _, cam := range c.Cameras {
-			if h, ok := health[cam.Name]; ok && h.Sound != nil {
-				out.Sound.Cameras = append(out.Sound.Cameras, web.SoundCamera{Name: cam.Name, State: h.Sound.State, Why: h.Sound.Why,
-					Windows: h.Sound.Windows, Dropped: h.Sound.Dropped, WindowMS: h.Sound.WindowMS})
+			switch h, ok := health[cam.Name]; {
+			case ok && !cam.Listens():
+				out.Sound.Cameras = append(out.Sound.Cameras, web.SoundCamera{Name: cam.Name, Off: true})
+			case ok && h.Sound != nil:
+				heard(cam.Name, false, *h.Sound)
 			}
 		}
+		mics := map[string]listen.Health{}
+		for _, h := range s.o.Box.MicHealth() {
+			mics[h.Name] = h.Sound
+		}
+		for _, m := range c.Mics {
+			if h, ok := mics[m.Name]; ok {
+				heard(m.Name, true, h)
+			} else if !m.Listens() && only == "" {
+				out.Sound.Cameras = append(out.Sound.Cameras, web.SoundCamera{Name: m.Name, Mic: true, Off: true})
+			}
+		}
+	}
+	for _, m := range c.Mics {
+		card := web.MicCard{Name: m.Name, Listen: m.Listens()}
+		card.Device, card.USB = m.Device()
+		if !card.USB {
+			card.Device = ""
+		}
+		out.Mics = append(out.Mics, card)
 	}
 	out.Place = placeView(c.Country, c.State, c.Species != "", s.o.Place.Info())
 	out.Box = web.BoxView{Since: s.start, Reconnects: reconnects, CPUs: runtime.NumCPU()}

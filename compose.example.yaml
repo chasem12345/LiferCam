@@ -50,6 +50,10 @@ services:
     # lines; the size must hold about five minutes of the camera's large stream.
     # tmpfs:
     #   - /data/ring:size=1g,uid=${LIFERCAM_UID:-1000},gid=${LIFERCAM_GID:-1000}
+    # Optional: for a USB microphone on this computer. The number is that of the
+    # machine's audio group (docs/docker.md).
+    # devices: ["/dev/snd:/dev/snd"]
+    # group_add: ["29"]
     stop_grace_period: 30s
     # Docker keeps the program's log for ever unless told otherwise. This keeps
     # the newest 30 MB.

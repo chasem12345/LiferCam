@@ -49,6 +49,10 @@ func (crawlSetup) SetKeeping(int, int) error                  { return nil }
 func (crawlSetup) SetClips(bool, float64, int, *string) error { return nil }
 func (crawlSetup) SetSound(bool) error                        { return nil }
 func (crawlSetup) SetSoundModel(string) error                 { return nil }
+func (crawlSetup) MicForm(string) (MicForm, error)            { return MicForm{Kind: MicNetwork}, nil }
+func (crawlSetup) SaveMic(MicInput) error                     { return nil }
+func (crawlSetup) RemoveMic(string) error                     { return nil }
+func (crawlSetup) SetCameraListen(string, bool) error         { return nil }
 func (crawlSetup) SetSpeciesInfo(bool) error                  { return nil }
 func (crawlSetup) SetHomeAssistant(HomeAssistantInput) error  { return nil }
 func (crawlSetup) TestAlert(context.Context) error            { return nil }

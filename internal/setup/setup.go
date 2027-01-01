@@ -36,6 +36,9 @@ import (
 // Box is the camera supervisor: what box.Box is.
 type Box interface {
 	Apply(cams []config.Camera)
+	// ApplyMics makes the microphones listened to those in mics.
+	ApplyMics(mics []config.Mic)
+	MicHealth() []box.MicHealth
 	Refresh()
 	Health() []box.Health
 	Status() []pipeline.Status
@@ -113,6 +116,9 @@ type Options struct {
 	Box    Box
 	Place  Place
 	Prober Prober // ffprobe and ffmpeg when nil
+	// SoundDevices lists this computer's capture devices; /proc, /sys and
+	// /dev are read when nil.
+	SoundDevices func() []web.SoundDevice
 	// HomeAssistant is told of the settings for it; may be nil.
 	HomeAssistant HomeAssistant
 	// Sound is the listening for birds; nil in a box that does not listen.
@@ -169,6 +175,9 @@ func New(o Options) *Setup {
 	if o.Prober == nil {
 		o.Prober = ffmpegProber{}
 	}
+	if o.SoundDevices == nil {
+		o.SoundDevices = soundDevices
+	}
 	if o.Log == nil {
 		o.Log = slog.Default()
 	}
@@ -184,6 +193,7 @@ func New(o Options) *Setup {
 func clone(c *config.Config) *config.Config {
 	out := *c
 	out.Cameras = slices.Clone(c.Cameras)
+	out.Mics = slices.Clone(c.Mics)
 	out.Hosts = slices.Clone(c.Hosts)
 	return &out
 }

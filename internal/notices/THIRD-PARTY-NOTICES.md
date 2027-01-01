@@ -48,6 +48,7 @@ Added when LiferCam is run as a container.
 |---|---|---|---|---|---|
 | [ONNX Runtime](https://github.com/microsoft/onnxruntime) | 1.30.0 | Runs the models | MIT | Copyright (c) Microsoft Corporation. Not modified. Its own third-party notices are included. | `onnxruntime-NOTICE.txt`, `onnxruntime-LICENSE.txt`, `onnxruntime-ThirdPartyNotices.txt` |
 | [FFmpeg](https://ffmpeg.org/releases/ffmpeg-7.1.6.tar.xz) | 7.1.6 | Reads the cameras and makes clips, as a separate program | LGPL-2.1-or-later | The FFmpeg developers. Not modified. Based in part on the work of the Independent JPEG Group. | `ffmpeg-NOTICE.txt`, `ffmpeg-LGPL-2.1.txt` |
+| [ALSA library (alsa-lib)](https://sources.debian.org/src/alsa-lib/) |  | Lets FFmpeg record from a USB microphone | LGPL-2.1-or-later | Jaroslav Kysela, Abramo Bagnara and the ALSA developers. Not modified; Debian's package. | `ffmpeg-LGPL-2.1.txt` |
 | [Debian](https://www.debian.org/) | trixie | The system under the container | Each package's own | The Debian project and the authors of each package. | `debian-NOTICE.txt` |
 
 ## Fetched while it runs

@@ -160,7 +160,11 @@ func (s *Setup) Form(name, token string) (web.CameraForm, error) {
 		if cam, ok := s.camera(d.original); ok && d.original != "" {
 			has = has || passwordOf(cam.URL) != ""
 		}
-		return web.CameraForm{Original: d.original, Name: d.name, Brand: d.brand, Address: d.address, User: d.user,
+		listens := true
+		if cam, ok := s.camera(d.original); ok {
+			listens = cam.Listens()
+		}
+		return web.CameraForm{Listen: listens, Original: d.original, Name: d.name, Brand: d.brand, Address: d.address, User: d.user,
 			SmallURL: d.smallShown, LargeURL: d.largeShown, KeepSmall: d.keepSmall, KeepLarge: d.keepLarge,
 			HasPassword: has, Token: token, Problem: d.problem, Result: d.result}, nil
 	}
@@ -171,7 +175,7 @@ func (s *Setup) Form(name, token string) (web.CameraForm, error) {
 	if !ok {
 		return web.CameraForm{}, web.ErrNoCamera
 	}
-	f := web.CameraForm{Original: cam.Name, Name: cam.Name, Brand: brandOf(cam), HasPassword: passwordOf(cam.URL) != ""}
+	f := web.CameraForm{Listen: cam.Listens(), Original: cam.Name, Name: cam.Name, Brand: brandOf(cam), HasPassword: passwordOf(cam.URL) != ""}
 	u, err := url.Parse(cam.URL)
 	if err == nil && u.User != nil {
 		f.User = u.User.Username()
@@ -724,6 +728,9 @@ func (s *Setup) Save(in web.CameraInput) (string, bool) {
 			if i != at && strings.EqualFold(cam.Name, name) {
 				return errors.New("Another camera has that name. Choose a different one.")
 			}
+		}
+		if slices.ContainsFunc(c.Mics, func(m config.Mic) bool { return strings.EqualFold(m.Name, name) }) {
+			return errors.New("A microphone has that name. Choose a different one.")
 		}
 		cam := config.Camera{}
 		if at >= 0 {

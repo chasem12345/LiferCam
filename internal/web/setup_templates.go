@@ -52,13 +52,26 @@ var settingsTmpl = mk("settings", whereTmpl+head+`
   <h2>Sound</h2>
   <form method="post" action="{{at "/settings/sound"}}" class="stack"><input type="hidden" name="next" value="/settings">
     <label class="switch"><input type="checkbox" name="listen" value="on"{{if .SoundOn}} checked{{end}}> Listen for birds</label>
-    <div class="dim">Birds are named from each camera's sound, on this box. What is heard is listed apart from what is seen. A short sound clip is kept for each bird heard, even when video clips are off, and is cleared by their age and room settings.</div>
+    <div class="dim">Birds are named from the sound of your cameras and microphones, on this box. Each camera's page has its own switch. What is heard is listed apart from what is seen. A short sound clip is kept for each bird heard, even when video clips are off, and is cleared by their age and room settings.</div>
     <label for="model">Name the sounds with</label>
     <select id="model" name="model">{{range .Models}}<option value="{{.Value}}"{{if .On}} selected{{end}}>{{.Text}}</option>{{end}}</select>
     <div class="dim">The other model needs its own files in the models folder. A bird that is unlikely here has to be heard twice within 10 minutes before it is listed.</div>
     <button>Save sound</button>
   </form>
   {{range .Sound}}<p>{{.}}</p>{{end}}
+  <div class="cardhead"><h3>Microphones</h3><a class="btn" href="{{at "/settings/mic"}}">Add a microphone</a></div>
+  {{range .Mics}}<div class="cam">
+    <div class="camtext">
+      <div><b>{{.Name}}</b></div>
+      <div class="dim">{{if .USB}}USB microphone on this computer ({{.Device}}){{else}}Network address{{end}}{{if not .Listen}} · not listened to{{end}}</div>
+    </div>
+    <div class="btns"><a class="btn" href="{{at "/settings/mic"}}?name={{.Name}}">Change</a>
+      <details class="more"><summary class="btn">Remove</summary>
+        <form method="post" action="{{at "/settings/mic/remove"}}"><input type="hidden" name="next" value="/settings"><input type="hidden" name="name" value="{{.Name}}">
+          <p>Remove {{.Name}}? What it heard stays.</p><button>Yes, remove it</button></form>
+      </details></div>
+  </div>
+  {{else}}<p class="dim">No separate microphone. A camera's own microphone is used through the camera.</p>{{end}}
 </section>
 
 <section class="card">
@@ -221,6 +234,11 @@ var cameraTmpl = mk("camera", areasTmpl+windowTmpl+head+`
   <button class="primary" formaction="{{at "/settings/camera/save"}}">{{$.Button}}</button>
   {{else}}<p class="problem" role="alert">{{.Failure}}</p>{{end}}{{end}}
 </form>
+{{if .F.Original}}<form method="post" action="{{at "/settings/camera/listen"}}" class="stack"><input type="hidden" name="next" value="/settings"><input type="hidden" name="name" value="{{.F.Original}}">
+  <label class="switch"><input type="checkbox" name="listen" value="on"{{if .F.Listen}} checked{{end}}> Listen to this camera's sound</label>
+  <div class="dim">For birds heard. Saving starts this camera again. Listen for birds in Settings must be on too.</div>
+  <button>Save listening</button>
+</form>{{end}}
 {{if .Question}}<details class="more"><summary class="btn">Remove this camera</summary>
   <form method="post" action="{{at "/settings/camera/remove"}}"><input type="hidden" name="next" value="/settings"><input type="hidden" name="name" value="{{.F.Original}}">
     <p>{{.Question}}</p><button>Yes, remove it</button></form></details>{{end}}

@@ -86,6 +86,42 @@ listen.
 - **Not done, on purpose for now:** what is heard does not help name pictures
   (it changed as many names for the worse as for the better when tried).
 
+## Microphones
+
+A microphone can be added without a camera: **Add a microphone** on the
+Settings page, under **Sound**. It has no picture. What it hears is saved under
+its name, so every camera and microphone needs a name of its own. There are two
+kinds:
+
+- **Network address:** any sound stream on the network, for example
+  `rtsp://192.168.1.50:8554/yard` or `http://192.168.1.50:8000/audio.mp3`. A
+  camera used only for its sound can be added this way. A user name and
+  password go in their own boxes.
+- **USB microphone on this computer:** choose it from the list. In Docker the
+  container has to be given the sound devices first
+  ([docker.md](docker.md), "A USB microphone"). Without Docker, the program's
+  user has to be in the `audio` group.
+
+**What is listened to:** each camera's page has **Listen to this camera's
+sound**, and each microphone has **Listen to this microphone**. Both are on
+unless you turn them off. Saving a camera's switch starts that camera again.
+**Listen for birds** still turns all listening off.
+
+In `lifercam.json`:
+
+```json
+"cameras": [{ "name": "feeder", "url": "rtsp://...", "listen": false }],
+"mics": [
+  { "name": "yard", "url": "rtsp://192.168.1.50:8554/yard" },
+  { "name": "porch", "url": "alsa:plughw:CARD=Device,DEV=0" }
+]
+```
+
+`alsa:` is followed by an ALSA device; `alsa:default` can be written by hand. A
+copy started with `-camera` listens to that camera only, and to no microphone.
+A visit's page shows what its own camera heard; what a microphone hears is on
+Today and the Heard page.
+
 ## A bird that is unlikely here has to be heard twice
 
 LiferCam's own rule, for both models (`sound.OneOff`). Each gives a passing

@@ -36,7 +36,8 @@ For each camera:
 program.
 
 Beside this, `internal/listen` listens to each camera's sound, which the same
-ffmpeg that watches it decodes, and one machine learning model
+ffmpeg that watches it decodes, and to microphones that have no picture (a
+network sound stream or a USB microphone), and one machine learning model
 (`internal/sound`) names the birds heard, for all cameras in turn. It never
 holds up the pictures.
 
@@ -92,6 +93,8 @@ Model files that are missing from the models folder are downloaded first
   makes small birds easier to find; birds outside every box are not seen. Saving
   a change starts the camera again. A tick box cuts the boxes from the large
   stream, for more detail at more cost.
+- **Microphones:** add a microphone with no camera, and choose which cameras
+  and microphones are listened to ([docs/sound.md](docs/sound.md)).
 - **Sound:** listen for birds or not, and which model names what is heard
   (`soundModel`: `perch`, the default, or `birdnet3`;
   [docs/sound.md](docs/sound.md)).

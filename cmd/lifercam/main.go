@@ -824,8 +824,14 @@ func run() error {
 					rate = *fps
 				}
 				address, width := cam.Watched()
+				// A camera that is not listened to gives the watcher nowhere to
+				// put sound, so ffmpeg is not asked to decode it.
+				var heard capture.SoundSink
+				if cam.Listens() {
+					heard = ears.Shared(cam.Name)
+				}
 				src, err := capture.Open(ctx, capture.Options{Camera: cam.Name, URL: address, FPS: rate, MaxWidth: width, Windows: cam.Boxes(),
-					Transport: cam.Transport, HWAccel: cam.HWAccel, Sound: ears.Shared(cam.Name)})
+					Transport: cam.Transport, HWAccel: cam.HWAccel, Sound: heard})
 				if err != nil {
 					return nil, err
 				}
@@ -864,6 +870,10 @@ func run() error {
 				// stream is opened once.
 				return ears.Open(ctx, listen.Camera{Name: cam.Name, URL: cam.URL, Transport: cam.Transport, Shared: ears.Shared(cam.Name)}, hide)
 			},
+			ListenMic: func(ctx context.Context, mic config.Mic, hide func(string) string) box.Ear {
+				// A microphone has a connection of its own: no Shared.
+				return ears.Open(ctx, listen.Camera{Name: mic.Name, URL: mic.URL, Transport: mic.Transport, Mic: true}, hide)
+			},
 			Options:     func(cam config.Camera) (pipeline.Options, error) { return baseOptions(source{name: cam.Name}) },
 			LastTrackID: func(camera string) (int64, error) { return st.LastTrackID(runID, camera) },
 			Finder:      finder{model},
@@ -891,6 +901,7 @@ func run() error {
 		srv.Live = hub
 		startCams = func() {
 			bx.Apply(sup.Cameras())
+			bx.ApplyMics(sup.Mics())
 			hass.Apply(fromFile.MQTT)
 			go sup.Watch(ctx)
 			background.Go(func() { files.keepSound(backgroundCtx, ears.Status) })

@@ -19,8 +19,10 @@ In the image, under /usr/share/doc/lifercam/ffmpeg/:
   COPYING.LGPLv2.1         the licence
   LICENSE.md               FFmpeg's own account of its licences
 
-ffmpeg also uses OpenSSL (Apache-2.0) and zlib (zlib licence), from Debian's
-packages; see /usr/share/doc/libssl3t64 and /usr/share/doc/zlib1g.
+ffmpeg also uses OpenSSL (Apache-2.0), zlib (zlib licence) and the ALSA
+library (LGPL-2.1 or later), from Debian's packages; see
+/usr/share/doc/libssl3t64, /usr/share/doc/zlib1g and
+/usr/share/doc/libasound2t64.
 
 An image built with the argument FFMPEG=debian is different: it holds Debian's
 own ffmpeg, which is licensed under GPL version 2 or later

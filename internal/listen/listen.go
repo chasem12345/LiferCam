@@ -34,9 +34,11 @@ type Model interface {
 	Close()
 }
 
-// Camera is what an Ear needs to know of a camera.
+// Camera is what an Ear needs to know of a camera, or of a microphone.
 type Camera struct {
 	Name, URL, Transport string
+	// Mic says this is a microphone of its own, for the words used about it.
+	Mic bool
 	// Shared, when set, is where the watcher's ffmpeg puts the camera's sound:
 	// the ear listens there and opens no connection of its own (shared.go).
 	Shared *Shared

@@ -58,7 +58,7 @@ ARG FFMPEG_VERSION=7.1.6
 ARG FFMPEG_SHA256=d1406dea139dba8b99409d78222272fe25fe30cc5dad7e11c70874f45e4ed17f
 RUN apt-get update \
  && apt-get install -y --no-install-recommends \
-      ca-certificates curl gcc libc6-dev libssl-dev make nasm pkg-config xz-utils zlib1g-dev
+      ca-certificates curl gcc libasound2-dev libc6-dev libssl-dev make nasm pkg-config xz-utils zlib1g-dev
 RUN curl -fsSL -o /tmp/ffmpeg.tar.xz "https://ffmpeg.org/releases/ffmpeg-${FFMPEG_VERSION}.tar.xz" \
  && echo "${FFMPEG_SHA256}  /tmp/ffmpeg.tar.xz" | sha256sum -c - \
  && mkdir /tmp/ffmpeg && tar -xJf /tmp/ffmpeg.tar.xz -C /tmp/ffmpeg --strip-components=1
@@ -67,7 +67,8 @@ RUN curl -fsSL -o /tmp/ffmpeg.tar.xz "https://ffmpeg.org/releases/ffmpeg-${FFMPE
 #    bitstream filters, so that an unusual camera still works
 #  - only the writers, encoders, filters and protocols LiferCam uses, and a few
 #    close to them
-#  - two libraries from outside: OpenSSL (rtsps addresses) and zlib
+#  - three libraries from outside: OpenSSL (rtsps addresses), zlib, and ALSA's
+#    libasound (a USB microphone; of FFmpeg's devices only the ALSA input is in)
 #  - nothing found by itself (--disable-autodetect): what is not named here is
 #    not in
 # This line is also written into the image, as it was run.
@@ -77,7 +78,8 @@ RUN cd /tmp/ffmpeg \
       --enable-shared --disable-static \
       --extra-ldflags=-Wl,-rpath,/opt/ffmpeg/lib \
       --disable-autodetect --enable-pthreads --enable-openssl --enable-zlib \
-      --disable-doc --disable-debug --disable-ffplay --disable-avdevice \
+      --disable-doc --disable-debug --disable-ffplay \
+      --enable-avdevice --disable-indevs --enable-indev=alsa --disable-outdevs --enable-alsa \
       --disable-encoders --enable-encoder=aac,mjpeg,pcm_f32le,pcm_s16le,rawvideo,wrapped_avframe \
       --disable-muxers --enable-muxer=hls,image2,image2pipe,ipod,matroska,mjpeg,mov,mp4,mpegts,null,pcm_f32le,pcm_s16le,rawvideo,segment,wav \
       --disable-filters --enable-filter=aformat,anull,aresample,asetpts,atrim,crop,format,fps,highpass,hflip,null,pad,rotate,scale,setpts,split,transpose,trim,vflip,volume \
@@ -110,10 +112,11 @@ RUN cd /tmp/ffmpeg \
 # ffmpeg reads the cameras; tzdata so a day on the page is the feeder's day.
 FROM debian:trixie-slim AS with-ffmpeg-lgpl
 RUN apt-get update \
- && apt-get install -y --no-install-recommends libssl3t64 zlib1g ca-certificates tzdata \
+ && apt-get install -y --no-install-recommends libasound2t64 libssl3t64 zlib1g ca-certificates tzdata \
  && rm -rf /var/lib/apt/lists/*
 COPY --from=ffmpeg-build /out/ /
-RUN ffmpeg -hide_banner -version && ffprobe -hide_banner -version
+RUN ffmpeg -hide_banner -version && ffprobe -hide_banner -version \
+ && ffmpeg -hide_banner -devices | grep -w alsa
 
 FROM debian:trixie-slim AS with-ffmpeg-debian
 RUN apt-get update \

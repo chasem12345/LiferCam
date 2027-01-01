@@ -136,6 +136,29 @@ Where pictures and the database are kept is chosen when the program is started:
 as the program sees it (`/data` in the container) and how much room it takes,
 but cannot change it.
 
+## A USB microphone
+
+LiferCam can listen to a USB microphone plugged into the machine
+([sound.md](sound.md), "Microphones"). The container has to be given the sound
+devices. In your `compose.yaml`, under `services`, `lifercam`:
+
+```yaml
+    devices: ["/dev/snd:/dev/snd"]
+    group_add: ["29"]
+```
+
+`group_add` is the number of the machine's `audio` group, which may open the
+sound devices. Print it with `getent group audio | cut -d: -f3` and use that
+number. Then run `docker compose up -d` and add the microphone on the Settings
+page.
+
+Plug the microphone in before the container starts. After plugging it in again,
+run `docker compose restart lifercam`.
+
+(Docker's pages on these two lines:
+https://docs.docker.com/reference/compose-file/services/. This has not been
+tried with a real USB microphone yet.)
+
 ## Updating
 
 ```sh
