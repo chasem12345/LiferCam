@@ -4,8 +4,8 @@ Watches bird-feeder cameras over RTSP, finds and names the birds on the box
 itself, and groups them into visits. This is the bench prototype: one program,
 a local page and no LiferList link. It also listens: birds are named from each
 camera's sound and listed apart from those seen (`docs/sound.md`). A
-species page shows a text and reference photos from Wikipedia and iNaturalist,
-fetched once and kept; it is the one time the program asks the internet about
+species page shows a text with a few of its sections from Wikipedia and
+reference photos from iNaturalist, fetched once and kept; it is the one time the program asks the internet about
 birds, and it can be turned off (`docs/species-info.md`).
 
 Free software under the GNU Affero General Public License, version 3
@@ -177,7 +177,8 @@ browser on the same computer; from Windows this reaches the program in WSL.
   `go run ./cmd/lclabels -out labels.tsv` writes every label, from this page or
   any other, with its pictures' paths; it only reads the database.
 - **Feeder list** (`/list`): every species said yes to, with first seen, last
-  seen and visits.
+  seen, visits, how regular it is and its last seven days as a small line. Typing
+  in the find box narrows the list.
 - **Files:** `/list.csv` is the Feeder list and `/day.csv?day=2026-12-25` one
   day's visits, linked from the Feeder list and Today.
 - **Settings** (`/settings`, `/settings/camera`): see above.

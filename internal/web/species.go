@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"time"
 
 	"lifercam/internal/stats"
 )
@@ -36,6 +37,7 @@ type speciesVisit struct {
 type speciesData struct {
 	Page
 	Name, Sci, Regularity string
+	Typical               string // when it usually comes (typical.go)
 	First, Last           string
 	Visits, Days          int
 	Share                 string // what the label rests on
@@ -73,7 +75,15 @@ func (s *Server) species(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	d := speciesData{Page: pg, Name: s.name(id), Sci: s.sci(id), Visits: f.Visits, Days: f.Days}
-	d.About = s.aboutSpecies(id)
+	var own [12]ownMonth
+	for i, n := range f.MonthsAll {
+		own[i].Visits = n
+	}
+	if err := s.Store.HeardStarts(id, func(at time.Time) { own[at.In(s.loc()).Month()-1].Heard++ }); err != nil {
+		fail(w, err)
+		return
+	}
+	d.About = s.aboutSpecies(id, own)
 	d.Refresh = d.About.Pending
 	if wasHeard {
 		v := s.heardView(heard, "Mon 2 Jan 2006, 3:04 pm")
@@ -85,6 +95,7 @@ func (s *Server) species(w http.ResponseWriter, r *http.Request) {
 	}
 	if f.Visits > 0 {
 		d.Regularity = regularityText(f.Regularity)
+		d.Typical = s.typical(f.HoursAll)
 		d.First = f.First.In(s.loc()).Format("Mon 2 Jan 2006, 3:04 pm")
 		d.Last = f.Last.In(s.loc()).Format("Mon 2 Jan 2006, 3:04 pm")
 		if f.Regularity != stats.NoLabel {

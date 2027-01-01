@@ -130,11 +130,13 @@ type Figures struct {
 	Visits      int
 	Days        int // days with at least one visit
 
-	Last7    []Count // one per day, oldest first, the last is today
-	Last30   []Count
-	Months   []Count // the last 12 months, oldest first
-	HoursDay [24]int // today, by hour of the day
-	Hours30  [24]int // the last 30 days, by hour of the day
+	Last7     []Count // one per day, oldest first, the last is today
+	Last30    []Count
+	Months    []Count // the last 12 months, oldest first
+	HoursDay  [24]int // today, by hour of the day
+	Hours30   [24]int // the last 30 days, by hour of the day
+	HoursAll  [24]int // every visit, by hour of the day
+	MonthsAll [12]int // every visit, by month of the year, January first
 
 	WatchedDays int // of the last 30, those with any recorded visit
 	SeenDays    int // of the last 30, those with one of these visits
@@ -173,6 +175,8 @@ func (t *Tally) Count(start, end time.Time) {
 		t.f.Last = end
 	}
 	t.days[day] = true
+	t.f.HoursAll[local.Hour()]++
+	t.f.MonthsAll[local.Month()-1]++
 	if day.Before(today) && day.After(t.previous) {
 		t.previous = day
 	}

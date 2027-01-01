@@ -70,6 +70,7 @@ func regionMonths(path string, place func() (country, state string), log *slog.L
 		for i, t := range y.tables {
 			if t != nil && t.N > 0 {
 				m.Has[i], m.Share[i], any = true, t.Records[id]/t.N, true
+				m.Records += t.Records[id]
 			}
 		}
 		return m, any

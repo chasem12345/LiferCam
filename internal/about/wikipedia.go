@@ -33,7 +33,11 @@ var (
 func plainText(s string) string {
 	s = dropped.ReplaceAllString(s, " ")
 	s = tags.ReplaceAllString(s, " ")
-	s = html.UnescapeString(s)
+	return oneLine(html.UnescapeString(s))
+}
+
+// oneLine makes text one line, without what cannot be read.
+func oneLine(s string) string {
 	s = strings.Map(func(r rune) rune {
 		switch {
 		case unicode.IsSpace(r):

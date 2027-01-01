@@ -7,13 +7,11 @@ package web
 // the network.
 
 import (
-	"fmt"
 	"math"
 	"net/http"
 	"net/url"
 	"strconv"
 	"strings"
-	"time"
 
 	"lifercam/internal/about"
 )
@@ -24,6 +22,7 @@ type SpeciesMonths struct {
 	Area       string // "Oklahoma"
 	Share      [12]float64
 	Has        [12]bool // the month has counts
+	Records    float64  // the species' records in the state over the year
 	Credit     []string
 	LicenseURL string
 }
@@ -47,9 +46,12 @@ type aboutView struct {
 	TraitsLicense, TraitsLicenseURL string
 	LicenseURL                      string // of Wikipedia's text
 
-	Chart       *chart
+	Sections []about.Section
+
+	Chart       *monthsChart
+	Season      string // when it is around, by the state's records
 	MonthsTitle string
-	MonthsNone  string // said in place of the chart
+	MonthsNone  string // said where the state has no record of it
 	Region      SpeciesMonths
 }
 
@@ -62,7 +64,7 @@ const wikipediaLicenseURL = "https://creativecommons.org/licenses/by-sa/4.0/"
 
 // aboutSpecies gathers what is known of a species and, when the setting allows,
 // asks for what is missing to be fetched in the background.
-func (s *Server) aboutSpecies(id string) *aboutView {
+func (s *Server) aboutSpecies(id string, own [12]ownMonth) *aboutView {
 	v := &aboutView{
 		Traits: about.Traits(id), TraitsCredit: about.TraitsCredit, TraitsURL: about.TraitsURL,
 		TraitsLicense: about.TraitsLicense, TraitsLicenseURL: about.TraitsLicenseURL, LicenseURL: wikipediaLicenseURL,
@@ -74,6 +76,9 @@ func (s *Server) aboutSpecies(id string) *aboutView {
 				v.Text, v.Article, v.Excerpt = e.Wikipedia.Text, e.Wikipedia.URL, "The opening of the article."
 				if e.Wikipedia.Shortened {
 					v.Excerpt = "The opening of the article, cut short."
+				}
+				if v.Sections = e.Sections.List; len(v.Sections) > 0 {
+					v.Excerpt = "The opening of the article and of some of its sections, cut short."
 				}
 			}
 			for _, p := range e.INat.Photos {
@@ -93,7 +98,9 @@ func (s *Server) aboutSpecies(id string) *aboutView {
 		if m, ok := s.Months(id); ok {
 			v.Region = m
 			v.MonthsTitle = "Around in " + m.Area + " by month"
-			if v.Chart = regionChart(m); v.Chart == nil {
+			v.Season = season(m)
+			v.Chart = regionChart(m, own, s.now().In(s.loc()).Month())
+			if v.Chart == nil || len(v.Chart.Bars) == 0 {
 				v.MonthsNone = "No records of this species in " + m.Area + " in the counts."
 			}
 		}
@@ -112,44 +119,6 @@ func percent(f float64) string {
 		return strconv.FormatFloat(p, 'f', 1, 64) + "%"
 	}
 	return strconv.FormatFloat(math.Round(p), 'f', 0, 64) + "%"
-}
-
-// regionChart draws the twelve months in the page's own chart style; nil when
-// the species has no record in any of them.
-func regionChart(m SpeciesMonths) *chart {
-	top, best, missing := 0.0, 0, 0
-	for i, v := range m.Share {
-		if !m.Has[i] {
-			missing++
-			continue
-		}
-		if v > top {
-			top, best = v, i
-		}
-	}
-	if top <= 0 {
-		return nil
-	}
-	c := &chart{
-		Label: fmt.Sprintf("Share of bird records in %s by month. Most: %s, %s.", m.Area, time.Month(best+1), percent(top)),
-		Note:  fmt.Sprintf("Each bar is this species' share of all bird records that month. Tallest: %s in %s.", percent(top), time.Month(best+1)),
-	}
-	if missing > 0 {
-		c.Note += " " + plural(missing, "month has", "months have") + " no counts."
-	}
-	for i, v := range m.Share {
-		title := time.Month(i+1).String() + ": " + percent(v)
-		h := int(math.Round(v / top * chartHigh))
-		switch {
-		case !m.Has[i]:
-			title, h = time.Month(i+1).String()+": no counts", 0
-		case v > 0:
-			h = max(h, 1)
-		}
-		c.Bars = append(c.Bars, bar{X: share((float64(i) + 0.1) / 12), W: share(0.8 / 12), Y: chartHigh - h, H: h, Title: title})
-		c.tick(i, 12, "middle", time.Month(i + 1).String()[:1])
-	}
-	return c
 }
 
 // aboutPhotoFile serves one kept photo from the box.
@@ -171,11 +140,21 @@ func (s *Server) aboutPhotoFile(w http.ResponseWriter, r *http.Request) {
 }
 
 // aboutTmpl is the block of the species page about the bird itself.
-const aboutTmpl = `{{define "about"}}{{if .Any}}<style>
+const aboutTmpl = monthsTmpl + `{{define "about"}}{{if .Any}}<style>
 .ref { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 10px; max-width: 740px; margin: 0 0 10px; }
 .ref figure { margin: 0; min-width: 0; }
 .ref img { width: 100%; aspect-ratio: 4 / 3; object-fit: contain; border-radius: 10px; background: var(--pic); display: block; }
 .ref figcaption, .credit { font-size: 12px; color: var(--dim); overflow-wrap: anywhere; }
+.wiki summary { padding: 6px 0; }
+.wiki p { margin: 0 0 8px; }
+.season { font-weight: 700; margin: 0 0 8px; }
+.months rect.now { fill: var(--soft); }
+.months circle { fill: var(--text); stroke: var(--card); stroke-width: 2; }
+.months text.nowname { fill: var(--text); font-weight: 700; }
+.key { display: inline-block; width: 9px; height: 9px; margin-right: 6px; }
+.barkey { background: var(--accent); }
+.dotkey { background: var(--text); border-radius: 50%; }
+.nowkey { background: var(--soft); border: 1px solid var(--line); }
 </style>
 <h2>About this bird</h2>
 <section class="card">
@@ -183,16 +162,19 @@ const aboutTmpl = `{{define "about"}}{{if .Any}}<style>
 <figcaption>Reference photo. {{.Credit}} &middot; <a href="{{.LicenceURL}}" rel="noreferrer noopener">{{.Licence}}</a> &middot; <a href="{{.Page}}" rel="noreferrer noopener">via iNaturalist</a></figcaption></figure>
 {{end}}</div>{{end}}
 {{if .Text}}<p>{{.Text}}</p>
-<p class="credit">From Wikipedia, <a href="{{.LicenseURL}}" rel="noreferrer noopener">CC BY-SA 4.0</a>. {{.Excerpt}} <a href="{{.Article}}" rel="noreferrer noopener">Read the article</a></p>{{end}}
+{{range .Sections}}<details class="wiki"><summary class="linkish">{{.Heading}}</summary><p>{{.Text}}</p></details>
+{{end}}<p class="credit">From Wikipedia, <a href="{{.LicenseURL}}" rel="noreferrer noopener">CC BY-SA 4.0</a>. {{.Excerpt}} <a href="{{.Article}}" rel="noreferrer noopener">Read the article</a></p>{{end}}
 {{if .Pending}}<p class="dim">Getting the text and photos. This page reloads by itself.</p>{{end}}
 {{if .Traits}}{{range .Traits}}<div>{{.}}</div>{{end}}
 <p class="credit">For the species as a whole. <a href="{{.TraitsURL}}" rel="noreferrer noopener">{{.TraitsCredit}}</a>, <a href="{{.TraitsLicenseURL}}" rel="noreferrer noopener">{{.TraitsLicense}}</a></p>{{end}}
 </section>
 {{if .MonthsTitle}}<h2>{{.MonthsTitle}}</h2>
-{{if .Chart}}<section class="card">{{template "chart" .Chart}}
+{{if .Chart}}<section class="card">{{with .Season}}<p class="season">{{.}}</p>{{end}}
+{{template "months" .Chart}}
+{{with .MonthsNone}}<p class="chartnote">{{.}}</p>{{end}}
 <details><summary class="linkish">Where these counts come from</summary>
 {{range .Region.Credit}}<p class="credit">{{.}}</p>{{end}}
 {{if .Region.LicenseURL}}<p class="credit">Licence: <a href="{{.Region.LicenseURL}}" rel="noreferrer noopener">{{.Region.LicenseURL}}</a></p>{{end}}
-</details></section>{{else}}<p class="dim">{{.MonthsNone}}</p>{{end}}{{end}}
+</details></section>{{else}}{{with .Season}}<p class="season">{{.}}</p>{{end}}<p class="dim">{{.MonthsNone}}</p>{{end}}{{end}}
 <h2>At your feeder</h2>
 {{end}}{{end}}`

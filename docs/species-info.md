@@ -7,8 +7,22 @@ own visits:
 |---|---|---|---|
 | Up to 3 reference photos | iNaturalist | once, then kept | each photo's own: CC0, CC BY or CC BY-SA |
 | A short text | Wikipedia, the opening of the article | once, then kept | CC BY-SA 4.0 |
+| Folded sections | Wikipedia, the first sentences of the article's own sections | once, then kept | CC BY-SA 4.0 |
 | Diet, habitat, migration | AVONET, packed inside the program | never | CC BY 4.0 |
-| Months chart for your state | the place pack (`places.pack`) | never | CC BY 4.0 and CC0 sources, as on Settings |
+| Months chart for your state, and the line saying when the bird is around | the place pack (`places.pack`) | never | CC BY 4.0 and CC0 sources, as on Settings |
+
+The months chart also shows this feeder's visits and times heard as dots, on a
+scale of their own, and shades the present month. A month counts as one the bird
+is around in when its share is at least 4% of the busiest month's: eleven or
+twelve such months read "Here all year", one run of them "Summer visitor" (it has
+June or July), "Winter visitor" (December or January) or "Passes through" (neither;
+"Here most of the year" with both), and two runs "Passes through". With under 30
+records in the state over the year the page says the bird is too rare to tell.
+
+Under the name, from 10 visits on, a line says when the bird typically comes:
+the busiest hour of all visits and the hours next to it with at least half as
+many, placed against today's sunrise and sunset (see summaries.md for the
+location used).
 
 ## What is sent, and to whom
 
@@ -45,7 +59,8 @@ setting in the file.
 - One request at a time, at least 1 second apart, and at least 3 seconds apart
   for Wikipedia (its limit for a program that gives a contact address is 200 a
   minute; LiferCam asks at most 20).
-- 10 seconds at most for a request. Caps: 256 KB for a summary, 1 MB for a
+- 10 seconds at most for a request. Caps: 256 KB for a summary, 1 MB for an
+  article's sections, 1 MB for a
   search, 4 MB for a species, 8 MB for observations, 2 MB for a photo.
 - A failure is remembered for a day. There are no retries in a loop. A site
   that answers "too many requests" or "unavailable" is left alone for as long
@@ -64,6 +79,14 @@ setting in the file.
   (`/api/rest_v1/page/summary/{title}`), only when it is a normal article whose
   text or title names the species. Markup is removed and the text is shown as
   plain text.
+- **Wikipedia's sections:** the whole article as plain text from the Action
+  API (`/w/api.php?action=query&prop=extracts&explaintext=1`, the
+  [TextExtracts](https://www.mediawiki.org/wiki/Extension:TextExtracts)
+  extension), once for each article taken, and again after 90 days at the
+  earliest. Of Description, Voice, Distribution and habitat, Diet, Behaviour,
+  Breeding and Migration, those the article has are kept, each cut to its first
+  4 sentences (700 characters at most). A species fetched before sections were
+  taken gets them the next time its page is opened.
 - **iNaturalist:** the species whose scientific name is exactly this one, at
   species rank, a bird. A near name takes nothing, so a species that
   iNaturalist names differently has no photos. Of its photos, in iNaturalist's
@@ -80,8 +103,8 @@ setting in the file.
   the species' own photos are kept and the rest is asked for a day later.
 
 Under each photo: the credit exactly as iNaturalist words it, the licence and a
-link to the photo there. Under the text: Wikipedia, the licence and a link to
-the article. The files are not changed; the page only scales them.
+link to the photo there. Under the text: Wikipedia, the licence, that it is cut short, and a link
+to the article. The files are not changed; the page only scales them.
 
 ## Where it is kept, and clearing it
 

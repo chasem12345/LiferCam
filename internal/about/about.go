@@ -1,5 +1,5 @@
 // Package about holds what LiferCam knows about a species beyond its own
-// visits: a short text from Wikipedia and reference photos from iNaturalist,
+// visits: a short text and the start of some sections from Wikipedia, and reference photos from iNaturalist,
 // fetched once and kept on the box, and a small table of diet, habitat and
 // migration packed inside (traits.go).
 //
@@ -108,11 +108,12 @@ func (p Photos) Due(now time.Time) bool {
 
 // Entry is everything fetched about one species.
 type Entry struct {
-	Species    string  `json:"species"`
-	Scientific string  `json:"scientific"`
-	Common     string  `json:"common"`
-	Wikipedia  Article `json:"wikipedia"`
-	INat       Photos  `json:"inaturalist"`
+	Species    string   `json:"species"`
+	Scientific string   `json:"scientific"`
+	Common     string   `json:"common"`
+	Wikipedia  Article  `json:"wikipedia"`
+	Sections   Sections `json:"sections,omitzero"`
+	INat       Photos   `json:"inaturalist"`
 }
 
 // Options are what New needs.
@@ -220,7 +221,7 @@ func (l *Library) Want(id, sci, common string) bool {
 	}
 	e, _ := l.Get(id)
 	now := l.o.Now()
-	if !e.Wikipedia.Due(now) && !e.INat.Due(now) {
+	if !e.Wikipedia.Due(now) && !e.Sections.due(e.Wikipedia, now) && !e.INat.Due(now) {
 		return false
 	}
 	select {
@@ -278,6 +279,24 @@ func (l *Library) fetch(ctx context.Context, j job) error {
 		default:
 			a.Checked = l.o.Now()
 			e.Wikipedia = a
+		}
+		if err := save(root, e); err != nil {
+			return err
+		}
+	}
+	if e.Sections.due(e.Wikipedia, l.o.Now()) {
+		list, err := l.web.articleSections(ctx, e.Wikipedia)
+		switch {
+		case skipped(err):
+		case err != nil:
+			// What was held of this article stays.
+			if e.Sections.Article != e.Wikipedia.URL {
+				e.Sections = Sections{Article: e.Wikipedia.URL}
+			}
+			e.Sections.Failed, e.Sections.Problem = l.o.Now(), err.Error()
+			l.o.Log.Info("Wikipedia could not be asked about a bird", "species", j.sci, "why", err)
+		default:
+			e.Sections = Sections{Source: Source{Checked: l.o.Now()}, Article: e.Wikipedia.URL, List: list}
 		}
 		if err := save(root, e); err != nil {
 			return err
@@ -401,6 +420,9 @@ func (l *Library) Get(id string) (e Entry, ok bool) {
 	}
 	if !httpsAt(e.Wikipedia.URL, wikipediaHost) {
 		e.Wikipedia.URL, e.Wikipedia.Text = "", "" // text is never shown without its link
+	}
+	if e.Sections.Article != e.Wikipedia.URL || e.Wikipedia.Text == "" {
+		e.Sections.List = nil // nor a section without its own article's
 	}
 	var photos []Photo
 	for _, p := range e.INat.Photos {

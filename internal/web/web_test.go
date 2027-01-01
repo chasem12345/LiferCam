@@ -389,7 +389,7 @@ func TestCheckActions(t *testing.T) {
 	want(t, "list", body, "Northern Cardinal", "Painted Bunting", "Blue Jay", "Ruled out", "Carolina Wren", "Undo")
 	// Find box.
 	_, body = get(t, f.srv, "/list?q=bunt")
-	if !strings.Contains(body, "Painted Bunting") || strings.Contains(body, "Blue Jay</b>") {
+	if !strings.Contains(body, `data-find="painted bunting sci painted bunting"><a`) || !strings.Contains(body, `data-find="blue jay sci blue jay" hidden><a`) {
 		t.Errorf("find box did not filter:\n%s", body)
 	}
 	// Undo of a ruled-out species.

@@ -121,3 +121,21 @@ func (s *Store) LastHeard() (last time.Time, ok bool, err error) {
 	}
 	return fromMS(a.Int64), true, nil
 }
+
+// HeardStarts calls fn with the start of each run of sound a species was heard
+// in, in the live runs: the runs HeardOf counts.
+func (s *Store) HeardStarts(species string, fn func(time.Time)) error {
+	rows, err := s.db.Query(`SELECT v.start_ms FROM heard v WHERE v.not_bird_ms=0 AND v.held=0 AND v.species=? AND v.run IN `+liveRuns, species)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var at int64
+		if err := rows.Scan(&at); err != nil {
+			return err
+		}
+		fn(fromMS(at))
+	}
+	return rows.Err()
+}

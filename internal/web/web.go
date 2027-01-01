@@ -1257,12 +1257,19 @@ type ruledOutView struct{ ID, Name, Sci, When string }
 type listData struct {
 	Page
 	Q, Sort   string
-	Species   []speciesView
+	Species   []listTile
+	Shown     int // tiles that match what was asked for
 	Total     int
 	Waiting   int
 	RuledOut  []ruledOutView
 	SortLinks []sortLink
-	HeardOnly []heardView // heard, with no visit that counted
+	HeardOnly []heardOnly // heard, with no visit that counted
+}
+
+type heardOnly struct {
+	heardView
+	Find   string
+	Hidden bool
 }
 
 type sortLink struct {
@@ -1284,10 +1291,12 @@ func (s *Server) list(w http.ResponseWriter, r *http.Request) {
 	all := s.speciesOf(visits)
 	// The labels come from the visits already in hand.
 	recent := stats.NewRecent(s.now(), s.loc())
+	week := newLastDays(s.now(), s.loc())
 	for _, e := range visits {
 		recent.Watched(e.Start)
 		if e.Counted {
 			recent.Seen(e.Species, e.Start)
+			week.add(e.Species, e.Start)
 		}
 	}
 	q := strings.TrimSpace(r.URL.Query().Get("q"))
@@ -1297,9 +1306,11 @@ func (s *Server) list(w http.ResponseWriter, r *http.Request) {
 		sp.Regularity = regularityText(recent.Label(sp.id))
 		sp.First = sp.firstT.In(s.loc()).Format("Mon 2 Jan 2006, 3:04 pm")
 		sp.Last = sp.lastT.In(s.loc()).Format("Mon 2 Jan 2006, 3:04 pm")
-		if q == "" || strings.Contains(strings.ToLower(sp.Name+" "+sp.Sci), strings.ToLower(q)) {
-			d.Species = append(d.Species, sp)
+		t := listTile{speciesView: sp, Spark: newSparkline(week.seen[sp.id]), Find: strings.ToLower(sp.Name + " " + sp.Sci)}
+		if t.Hidden = !strings.Contains(t.Find, strings.ToLower(q)); !t.Hidden {
+			d.Shown++
 		}
+		d.Species = append(d.Species, t)
 	}
 	switch sortBy {
 	case "newest":
@@ -1310,9 +1321,14 @@ func (s *Server) list(w http.ResponseWriter, r *http.Request) {
 		sortBy = "visits"
 	}
 	d.Sort = sortBy
-	if d.HeardOnly, err = s.heardNotSeen(all, q); err != nil {
+	heard, err := s.heardNotSeen(all, "")
+	if err != nil {
 		fail(w, err)
 		return
+	}
+	for _, v := range heard {
+		find := strings.ToLower(v.Name + " " + v.Sci)
+		d.HeardOnly = append(d.HeardOnly, heardOnly{v, find, !strings.Contains(find, strings.ToLower(q))})
 	}
 	for _, o := range [][2]string{{"visits", "Most visits"}, {"newest", "Seen last"}, {"az", "A to Z"}} {
 		qv := url.Values{"sort": {o[0]}}

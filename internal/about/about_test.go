@@ -70,15 +70,16 @@ type sites struct {
 	requests    []seen
 	inHand, max int
 
-	summary map[string]string // title -> extract
-	titles  map[string]string // asked title -> the article's own, the common name when not given
-	etag    string
-	taxa    []map[string]any
-	photos  []fakePhoto
-	status  map[string]int // host -> a status every request gets
-	retry   string
-	big     string // a path part whose answer is huge
-	fails   string // a path part that is answered with a server's error
+	summary  map[string]string // title -> extract
+	extracts map[string]string // title -> the whole article as plain text
+	titles   map[string]string // asked title -> the article's own, the common name when not given
+	etag     string
+	taxa     []map[string]any
+	photos   []fakePhoto
+	status   map[string]int // host -> a status every request gets
+	retry    string
+	big      string // a path part whose answer is huge
+	fails    string // a path part that is answered with a server's error
 
 	observations []fakeObservation
 	rawObs       []byte // said as it is, in place of observations
@@ -112,6 +113,10 @@ func (s *sites) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	switch {
+	case r.Host == wikipediaHost && r.URL.Path == "/w/api.php":
+		q := r.URL.Query()
+		json.NewEncoder(w).Encode(map[string]any{"batchcomplete": true, "query": map[string]any{"pages": []any{ //nolint:errcheck
+			map[string]any{"title": q.Get("titles"), "extract": s.extracts[q.Get("titles")]}}}})
 	case r.Host == wikipediaHost:
 		title := strings.ReplaceAll(strings.TrimPrefix(r.URL.Path, "/api/rest_v1/page/summary/"), "_", " ")
 		text, ok := s.summary[title]

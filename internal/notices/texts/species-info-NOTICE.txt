@@ -7,7 +7,8 @@ Wikipedia text
   Written by Wikipedia's contributors, licensed under CC BY-SA 4.0:
   https://creativecommons.org/licenses/by-sa/4.0/
   Credit is given by the link to the article, whose history lists the authors.
-  LiferCam shows only the article's opening, with markup removed.
+  LiferCam shows only the article's opening and the first sentences of some of
+  its sections, cut short, with markup removed.
   Terms: https://foundation.wikimedia.org/wiki/Policy:Terms_of_Use
 
 iNaturalist photos

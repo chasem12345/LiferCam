@@ -306,7 +306,7 @@ var checkTmpl = mk("check", head+`
 {{if and .Cards .NamesURL}}<datalist id="names"></datalist><script src="{{at .NamesURL}}" defer></script>{{end}}
 `+foot)
 
-var listTmpl = mk("list", head+`
+var listTmpl = mk("list", head+listCSS+`
 <h1>Feeder list</h1>
 <p class="dim">{{plural .Total "species" "species"}} seen at this feeder.{{if .Waiting}} <a href="{{at "/check"}}">{{.Waiting}} waiting for your check.</a>{{end}}
  The list is built only from visits that counted.</p>
@@ -314,28 +314,30 @@ var listTmpl = mk("list", head+`
 <div class="row">
   <div class="sorts">{{range .SortLinks}}<a class="btn{{if .Current}} on{{end}}" href="{{at .Link}}">{{.Text}}</a>{{end}}</div>
   <form method="get" action="{{at "/list"}}" class="row" style="margin:0"><input type="hidden" name="sort" value="{{.Sort}}">
-    <input type="search" name="q" value="{{.Q}}" placeholder="Find a species" aria-label="Find a species"><button>Find</button></form>
+    <input type="search" id="find" name="q" value="{{.Q}}" autocomplete="off" placeholder="Find a species" aria-label="Find a species"><button>Find</button></form>
 </div>
 <div class="list">
-{{range .Species}}<section class="card"><a href="{{at .Page}}">{{if .Pic}}<img src="{{at .Pic}}" alt="" loading="lazy">{{else}}<span class="nopic"></span>{{end}}
-  <span><b>{{.Name}}</b>{{if .Regularity}}<span class="tag">{{.Regularity}}</span>{{end}}<br><span class="dim"><i>{{.Sci}}</i></span><br>{{.VisitsText}}<br><span class="dim">First seen {{.First}}<br>Last seen {{.Last}}</span></span></a></section>
-{{else}}<p class="dim">{{if .Q}}No species matches that.{{else}}No species has counted yet.{{end}}</p>{{end}}
+{{range .Species}}<section class="card" data-find="{{.Find}}"{{if .Hidden}} hidden{{end}}><a href="{{at .Page}}">{{if .Pic}}<img src="{{at .Pic}}" alt="" loading="lazy">{{else}}<span class="nopic"></span>{{end}}
+  <span><b>{{.Name}}</b>{{if .Regularity}}<span class="tag">{{.Regularity}}</span>{{end}}<br><span class="dim"><i>{{.Sci}}</i></span><br>{{.VisitsText}}{{with .Spark}}<svg class="spark" width="84" height="22" viewBox="0 0 84 22" role="img" aria-label="{{.Label}}"><title>{{.Label}}</title><polyline points="{{.Points}}"/><circle cx="{{.LastX}}" cy="{{.LastY}}" r="2"/></svg>{{end}}<span class="dim">First seen {{.First}}<br>Last seen {{.Last}}</span></span></a></section>
+{{end}}
 </div>
+{{if .Total}}<p class="dim" id="nomatch"{{if .Shown}} hidden{{end}}>No species matches that.</p>{{else}}<p class="dim">No species has counted yet.</p>{{end}}
 {{if .HeardOnly}}<h2>Heard but not seen</h2>
 <p class="dim">Named from sound alone. These are not on the list of birds seen.</p>
-<ul class="heard">{{range .HeardOnly}}<li><a href="{{at .Link}}">{{.Name}}</a> <span class="dim">{{.Times}} · first {{.First}} · last {{.Last}}</span></li>
+<ul class="heard">{{range .HeardOnly}}<li data-find="{{.Find}}"{{if .Hidden}} hidden{{end}}><a href="{{at .Link}}">{{.Name}}</a> <span class="dim">{{.Times}} · first {{.First}} · last {{.Last}}</span></li>
 {{end}}</ul>{{end}}
 {{if .RuledOut}}<h2>Ruled out</h2>
 <p class="dim">These are never named here. A visit of one shows as an unknown bird unless you marked it yourself.</p>
 {{range .RuledOut}}<div class="card row" style="justify-content:space-between"><span><b>{{.Name}}</b> <span class="dim"><i>{{.Sci}}</i> · ruled out {{.When}}</span></span>
   <form method="post" action="{{at "/list/undo"}}" style="margin:0"><input type="hidden" name="species" value="{{.ID}}"><input type="hidden" name="next" value="{{$.Next}}"><button>Undo</button></form></div>
 {{end}}{{end}}
-`+foot)
+`+listScript+foot)
 
 var speciesTmpl = mk("species", aboutTmpl+head+`
 <p><a href="{{at "/list"}}">&lsaquo; Feeder list</a></p>
 <h1>{{.Name}}</h1>
 <div class="dim">{{if .Sci}}<i>{{.Sci}}</i>{{end}}{{if .Regularity}}<span class="tag good">{{.Regularity}}</span>{{end}}</div>
+{{with .Typical}}<p style="margin:6px 0 0">{{.}}</p>{{end}}
 {{template "about" .About}}
 {{if not .Visits}}<p>No visits yet.</p>{{with .Heard}}
 <section class="card"><dl class="facts">

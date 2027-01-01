@@ -98,7 +98,8 @@ func Traits(id string) []string {
 	for i, list := range [][]Trait{Diets, Habitats, Migrations} {
 		// AVONET's "stays all year" is for the species over its whole range
 		// and is wrong at many feeders (it has the American Goldfinch so), so
-		// it is not said: the chart of months shows when the bird is around.
+		// it is not said: the chart of months shows when the bird is around, and the
+		// line above it ("Here all year" too) is read from the state's own records.
 		if i == 2 && codes[i] == '1' {
 			continue
 		}
