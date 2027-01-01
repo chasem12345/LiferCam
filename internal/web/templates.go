@@ -7,10 +7,12 @@ import "html/template"
 // computer. No font, picture or script comes from outside.
 const css = `
 :root { color-scheme: light dark; --bg: #f4f6f3; --card: #ffffff; --text: #1b1f1c; --dim: #5b635d; --line: #dde2dc;
-  --accent: #2f6b4f; --accent-text: #ffffff; --soft: #e3efe7; --warn: #8a5a00; --warn-bg: #fbf0d9; --pic: #0001; }
+  --accent: #2f6b4f; --accent-text: #ffffff; --soft: #e3efe7; --warn: #8a5a00; --warn-bg: #fbf0d9; --pic: #0001;
+  --night: #24365a1a; --dawnshade: #e0a10026; --sunline: #b07800; --heard: #6a4fc0; }
 @media (prefers-color-scheme: dark) {
   :root { --bg: #121613; --card: #1b211d; --text: #e6ebe7; --dim: #9aa59d; --line: #2d362f;
-    --accent: #7fc29b; --accent-text: #0f1a13; --soft: #1d2b22; --warn: #f0c46a; --warn-bg: #3a2e12; --pic: #fff1; }
+    --accent: #7fc29b; --accent-text: #0f1a13; --soft: #1d2b22; --warn: #f0c46a; --warn-bg: #3a2e12; --pic: #fff1;
+    --night: #00000066; --dawnshade: #f0c46a26; --sunline: #d9ae55; --heard: #b7a2f5; }
 }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
@@ -119,6 +121,11 @@ select, input[type=password] { font: inherit; min-height: 44px; padding: 8px 12p
 .chart rect { fill: var(--accent); }
 .chart line { stroke: var(--line); }
 .chart text { fill: var(--dim); font-size: 11px; }
+.chart rect.night, .ribbon rect.night { fill: var(--night); }
+.chart line.sunline, .ribbon line.sunline { stroke: var(--sunline); stroke-dasharray: 3 3; }
+.chorus { list-style: none; padding: 0; margin: 0; }
+.chorus li { display: grid; grid-template-columns: 70px 1fr; column-gap: 10px; padding: 5px 0; border-bottom: 1px solid var(--line); }
+.chorus time { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .chartnote { font-size: 12px; color: var(--dim); margin: 4px 0 0; }
 .facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; margin: 0; }
 .facts dt { font-size: 12px; color: var(--dim); }
@@ -127,7 +134,9 @@ select, input[type=password] { font: inherit; min-height: 44px; padding: 8px 12p
 @media (max-width: 719px) {
   .tabs { position: fixed; left: 0; right: 0; bottom: 0; z-index: 5; justify-content: space-around; border-top: 1px solid var(--line); border-bottom: 0; padding: 4px 8px 8px; }
   .tabs .brand { display: none; }
-  .tabs a { padding: 10px 6px; }
+  .tabs { gap: 0; padding-left: 2px; padding-right: 2px; }
+  .tabs a { padding: 10px 2px; font-size: 13px; white-space: nowrap; }
+  .tabs .badge { min-width: 16px; padding: 0 4px; margin-left: 3px; font-size: 11px; }
   body { padding-bottom: 64px; }
   .visits a { grid-template-columns: 72px 1fr auto; }
   .visits img, .visits .nopic { width: 72px; height: 72px; }
@@ -143,6 +152,7 @@ const head = `<!doctype html><html lang="en"><head><meta charset="utf-8">
   <a href="{{at "/live"}}"{{if eq .Active "live"}} class="on"{{end}}>Live</a>
   <a href="{{at "/check"}}"{{if eq .Active "check"}} class="on"{{end}}>Check{{if .CheckN}}<span class="badge">{{.CheckN}}</span>{{end}}</a>
   <a href="{{at "/list"}}"{{if eq .Active "list"}} class="on"{{end}}>Feeder list</a>
+  <a href="{{at "/summary"}}"{{if eq .Active "summary"}} class="on"{{end}}>Summary</a>
   <a href="{{at "/settings"}}"{{if eq .Active "settings"}} class="on"{{end}}>Settings</a>
 </nav>
 <main>
@@ -170,13 +180,15 @@ var dayTmpl = mk("day", noBoxTmpl+head+`
     <div class="dim">{{plural .Counted "visit" "visits"}} · {{plural .SpeciesN "species" "species"}} · {{.Unknown}} not named{{if .Waiting}} · {{.Waiting}} waiting for your yes{{end}}</div></div>
   <div class="daynav"><a class="btn" href="{{at .PrevLink}}" aria-label="Day before">&lsaquo;</a><a class="btn" href="{{at .NextLink}}" aria-label="Day after">&rsaquo;</a></div>
 </div>
-{{if .SummaryLink}}<p><a href="{{at .SummaryLink}}">Summary</a></p>{{end}}
 {{if .RunNote}}<p class="dim">{{.RunNote}}<a href="{{at "/"}}">Show the day across every live run</a></p>{{end}}
 {{if .Live}}<section class="card"><b>Here now</b>
   <div>{{if .HereNames}}{{.HereNames}}{{else}}No bird at the feeder right now.{{end}}</div>
   {{range .HereLines}}<div class="status">{{.}}</div>{{end}}</section>{{end}}
 {{if .CheckN}}<a class="banner" href="{{at "/check"}}"><span><b>{{.CheckN}} to check</b>
   {{if .CheckNew}}{{plural .CheckNew "species" "species"}} new to the feeder{{end}}{{if and .CheckNew .CheckDoubtful}}, {{end}}{{if .CheckDoubtful}}{{plural .CheckDoubtful "doubtful name" "doubtful names"}}{{end}}</span><span aria-hidden="true">&rsaquo;</span></a>{{end}}
+{{with .Highlights}}<section class="card" aria-label="Highlights" style="margin-top:12px"><dl class="facts">
+{{range .}}<div><dt>{{.Name}}</dt><dd>{{.Value}}</dd>{{if .Note}}<div class="dim">{{.Note}}</div>{{end}}</div>
+{{end}}</dl></section>{{end}}
 {{if .Species}}
 <h2>Species today</h2>
 <div class="species">
@@ -184,6 +196,10 @@ var dayTmpl = mk("day", noBoxTmpl+head+`
   <b>{{.Name}}</b><span>{{.VisitsText}}</span>{{if .BackAfter}}<br><span class="tag good" style="margin-left:0">Back after {{.BackAfter}} days</span>{{end}}</a>
 {{end}}</div>
 {{end}}
+{{with .Dawn}}<h2>Dawn chorus</h2>
+<section class="card">{{if .Rows}}<ul class="chorus">{{range .Rows}}<li><time>{{.Time}}</time><span><a href="{{at .Link}}">{{.Name}}</a> <span class="dim">{{.How}} · {{.Sun}}</span></span></li>
+{{end}}</ul>{{else}}<div>{{.Note}}</div>{{end}}
+<div class="chartnote"><a href="{{at .SummaryLink}}">{{if .More}}{{.More}} more in the summary of this day{{else}}Summary of this day{{end}}</a></div></section>{{end}}
 <h2>Visits by hour</h2>
 {{if .Chart}}<section class="card">{{template "chart" .Chart}}</section>{{else}}<p class="dim">No visits yet.{{if .Visits}} Only visits that counted are shown here.{{end}}</p>{{end}}
 {{template "daylist" .}}
@@ -294,7 +310,6 @@ var listTmpl = mk("list", head+`
 <h1>Feeder list</h1>
 <p class="dim">{{plural .Total "species" "species"}} seen at this feeder.{{if .Waiting}} <a href="{{at "/check"}}">{{.Waiting}} waiting for your check.</a>{{end}}
  The list is built only from visits that counted.</p>
-<p><a href="{{at "/summary"}}">Summary</a></p>
 {{if .Total}}<p><a href="{{at "/list.csv"}}">Save this list as a file</a></p>{{end}}
 <div class="row">
   <div class="sorts">{{range .SortLinks}}<a class="btn{{if .Current}} on{{end}}" href="{{at .Link}}">{{.Text}}</a>{{end}}</div>

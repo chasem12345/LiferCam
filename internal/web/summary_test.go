@@ -65,7 +65,7 @@ func TestTheSummarySaysWhatTheDayPageSays(t *testing.T) {
 	_, list := get(t, srv, "/list")
 	want(t, "feeder list", list, `href="/summary"`)
 	_, run := get(t, srv, "/?run="+f.r1)
-	if strings.Contains(run, "/summary") {
+	if strings.Contains(run, "/summary?") {
 		t.Error("one run offers a summary of every run")
 	}
 }

@@ -506,7 +506,8 @@ type dayData struct {
 	Loose                               int
 	LooseLink                           string
 	FileLink                            string // this day as a file
-	SummaryLink                         string // this day's summary, "" when one run is shown
+	Highlights                          []fact // none when one run is shown or nothing counted
+	Dawn                                *dawnCard
 	CheckNew, CheckDoubtful             int
 	Chart                               *chart // counted visits by hour, nil when there are none
 	Sel                                 selectView
@@ -563,9 +564,6 @@ func (s *Server) day(w http.ResponseWriter, r *http.Request) {
 		Page: pg, Day: day.Format(dateFormat), PrevLink: dayLink(day.AddDate(0, 0, -1), run.ID), NextLink: dayLink(next, run.ID),
 		FileLink: "/day.csv?" + url.Values{"day": {day.Format(dayFormat)}, "run": {run.ID}}.Encode(),
 		Loose:    loose, LooseLink: "/loose?" + url.Values{"day": {day.Format(dayFormat)}, "run": {run.ID}}.Encode(),
-	}
-	if run.ID == "" {
-		d.SummaryLink = "/summary?" + url.Values{"from": {day.Format(dayFormat)}, "to": {day.Format(dayFormat)}}.Encode()
 	}
 	if run.ID != "" {
 		d.RunNote = fmt.Sprintf("Run %s (%s) only. ", run.ID, run.Mode)
@@ -636,6 +634,18 @@ func (s *Server) day(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	d.Chart = hourChart("Visits by hour on "+d.Day, hours)
+	d.Chart.shade(s.sunOn(day))
+	// The day's story is told across the live runs only, as the summary is.
+	if run.ID == "" {
+		if d.Highlights, err = s.dayHighlights(day, visits, d.Species, hours); err != nil {
+			fail(w, err)
+			return
+		}
+		if d.Dawn, err = s.dawnCard(day, visits); err != nil {
+			fail(w, err)
+			return
+		}
+	}
 	if d.Heard, err = s.heardOnDay(run.ID, day, next); err != nil {
 		fail(w, err)
 		return

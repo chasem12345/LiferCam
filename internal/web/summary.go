@@ -281,6 +281,8 @@ type summaryRow struct {
 	Name, Link   string
 	Visits, Days int
 	First, Last  [2]string // the day (empty for a one-day summary) and the time
+	Ribbon       *ribbon   // the day's strip, for a one-day summary
+	species      string
 }
 
 type dawnRow struct {
@@ -305,6 +307,8 @@ type summaryData struct {
 	DayTitle   string
 	DayChart   *chart
 	Rows       []summaryRow
+	Axis       *ribbon // the hours over the strips; nil with none
+	Legend     ribbonLegend
 
 	Sun       []string
 	SunNote   string
@@ -324,7 +328,7 @@ func (s *Server) summary(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	pg, err := s.page(r, "Summary · LiferCam", "")
+	pg, err := s.page(r, "Summary · LiferCam", "summary")
 	if err != nil {
 		fail(w, err)
 		return
@@ -348,6 +352,17 @@ func (s *Server) summary(w http.ResponseWriter, r *http.Request) {
 		d.DayTitle, d.DayChart = periodChart(d.Heading, sm.Daily)
 	}
 	s.summaryRows(&d, sm)
+	if d.One {
+		var today *daySun
+		if where != nil {
+			today = s.sunAt(*where, sm.From)
+		}
+		d.HourChart.shade(today)
+		if err := s.summaryRibbons(&d, sm, today); err != nil {
+			fail(w, err)
+			return
+		}
+	}
 	s.summarySun(&d, sm, where, whereName)
 	s.summaryDawn(&d, sm, where)
 	render(w, r, summaryTmpl, d)
@@ -390,7 +405,7 @@ func (s *Server) summaryRows(d *summaryData, sm stats.Summary) {
 		return [2]string{t.Format(dateFormat), t.Format(clockFmt)}
 	}
 	for _, r := range sm.Table {
-		d.Rows = append(d.Rows, summaryRow{Name: s.name(r.Species), Link: speciesLink(r.Species), Visits: r.Visits, Days: r.Days,
+		d.Rows = append(d.Rows, summaryRow{species: r.Species, Name: s.name(r.Species), Link: speciesLink(r.Species), Visits: r.Visits, Days: r.Days,
 			First: when(r.First), Last: when(r.Last)})
 	}
 }

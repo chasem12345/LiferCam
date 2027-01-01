@@ -97,6 +97,7 @@ func (s *Server) species(w http.ResponseWriter, r *http.Request) {
 			{"Per day, last 30 days", none, dayChart("Visits per day over the last 30 days", f.Last30)},
 			{"Per month, last 12 months", "No visits in the last 12 months.", monthChart("Visits per month over the last 12 months", f.Months)},
 		}
+		d.Charts[0].Chart.shade(s.sunOn(s.startOfDay(s.now())))
 		newest, err := s.Store.NewestCounted(id, newestShown)
 		if err != nil {
 			fail(w, err)

@@ -361,20 +361,15 @@ func (s *Summary) dawn(st *store.Store, days []time.Time, now time.Time, loc *ti
 			s.NotYet = true
 			continue
 		}
-		heard, err := st.HeardBetween(sunDay.Rise.Add(-DawnBefore), sunDay.Rise.Add(DawnAfter))
+		heard, err := heardAround(st, fe, sunDay.Rise.Add(-DawnBefore), sunDay.Rise.Add(DawnAfter))
 		if err != nil {
 			return err
 		}
-		any := false
 		for id, at := range heard {
-			if fe[id].Answer == store.AnswerNever {
-				continue
-			}
-			any = true
 			offsets[id] = append(offsets[id], After(at, sunDay.Rise))
 			firstAt[id] = at
 		}
-		if any {
+		if len(heard) > 0 {
 			s.Mornings++
 		}
 	}

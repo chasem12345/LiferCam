@@ -26,10 +26,14 @@ type chart struct {
 	Note  string
 	Bars  []bar
 	Ticks []tick
+	Night []span // the hours with no sun, when the sun is known
+	Suns  []mark // sunrise and sunset
 }
 
 const chartTmpl = `{{define "chart"}}<svg class="chart" height="98" width="100%" role="img" aria-label="{{.Label}}">
-{{range .Bars}}<rect x="{{.X}}" y="{{.Y}}" width="{{.W}}" height="{{.H}}"><title>{{.Title}}</title></rect>
+{{range .Night}}<rect class="night" x="{{.X}}" y="0" width="{{.W}}" height="80"/>
+{{end}}{{range .Bars}}<rect x="{{.X}}" y="{{.Y}}" width="{{.W}}" height="{{.H}}"><title>{{.Title}}</title></rect>
+{{end}}{{range .Suns}}<line class="sunline" x1="{{.X}}" x2="{{.X}}" y1="0" y2="80"><title>{{.Title}}</title></line>
 {{end}}<line x1="0" x2="100%" y1="80.5" y2="80.5"/>
 {{range .Ticks}}<text x="{{.X}}" y="95" text-anchor="{{.Anchor}}">{{.Text}}</text>
 {{end}}</svg><p class="chartnote">{{.Note}}</p>{{end}}`

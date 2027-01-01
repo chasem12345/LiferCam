@@ -1,6 +1,6 @@
 # Summaries: a day, a week, a month, a year, any dates
 
-**Summary** (a link on Today and on the Feeder list, or `/summary`) says what
+**Summary** (its own tab, or `/summary`) says what
 happened over some days. It is worked out from the data on the box. Nothing is
 asked of the internet.
 
@@ -31,6 +31,32 @@ any two dates.
 - **Visits per day** when more than one day is shown, per week past two months,
   per month past two years. Weeks start on Monday.
 - **Species:** visits, days seen, first and last time.
+- **Day strips,** when one day is shown: under each species in that table, a
+  strip from midnight to midnight with a mark for every counted visit and, when
+  LiferCam was listening, one for every sound of it heard (below, in a second
+  colour). Night and the dawn chorus are shaded. Past 150 marks a strip shows
+  how thick they were in each quarter of an hour. A species only heard has no
+  strip.
+
+## The sun on the hour charts
+
+"Visits by hour" on Today, the hour chart of a species and "Busiest hours" of a
+one-day summary shade the hours with no sun and draw a dashed line at sunrise
+and at sunset. The species chart covers 30 days and shows today's sun.
+
+## On Today
+
+Today tells the story of the day shown, across the live runs (not when one run
+is shown).
+
+- **Highlights:** the first counted visit, the busiest hour, and either the
+  species new to the feeder that day or else the rarest visitor: the one of the
+  day's species seen on the fewest days of the 30 up to then. That line is left
+  out while fewer than 7 days are watched, and when even that species comes
+  daily.
+- **Dawn chorus:** every species seen or heard from 45 minutes before sunrise to
+  90 minutes after, in the order they started, at most 8 of them. This is the
+  same time as the summary's below, but it counts visits as well as sounds.
 
 ## Highlights
 

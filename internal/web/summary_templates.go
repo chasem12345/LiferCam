@@ -14,7 +14,7 @@ const whereTmpl = `{{define "whereExactly"}}{{if .Shown}}<div class="sub">
   </form>
 </div>{{end}}{{end}}`
 
-var summaryTmpl = mk("summary", head+`
+var summaryTmpl = mk("summary", ribbonTmpl+head+`
 <style>
 .sumform { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; margin: 8px 0 12px; }
 .sumform label { display: flex; flex-direction: column; font-size: 12px; color: var(--dim); }
@@ -23,6 +23,15 @@ var summaryTmpl = mk("summary", head+`
 .sumtable td, .sumtable th { padding-right: 8px; }
 .sumtable th { font-size: 12px; font-weight: 600; color: var(--dim); }
 .sumtable td span { display: block; white-space: nowrap; }
+.sumtable tr.named td { border-bottom: 0; }
+.sumtable tr.strip td { padding: 0 0 6px; }
+.ribbon { display: block; width: 100%; overflow: hidden; }
+.ribbon rect.dawnshade { fill: var(--dawnshade); }
+.ribbon rect.seen { fill: var(--accent); }
+.ribbon rect.heard { fill: var(--heard); }
+.ribbon line.base { stroke: var(--line); }
+.ribbon text { fill: var(--dim); font-size: 11px; }
+.key { display: inline-block; width: 10px; height: 10px; border-radius: 2px; vertical-align: -1px; margin-right: 4px; border: 1px solid var(--line); }
 .plain { margin: 0; padding-left: 18px; }
 .plain li { padding: 3px 0; }
 </style>
@@ -50,11 +59,14 @@ var summaryTmpl = mk("summary", head+`
 {{if .DayChart}}<h2>{{.DayTitle}}</h2>
 <section class="card">{{template "chart" .DayChart}}</section>{{end}}
 <h2>Species</h2>
+{{if .Axis}}<p class="chartnote">{{with .Legend}}<span class="key" style="background:var(--accent)"></span>Seen{{if .Heard}} (upper marks) · <span class="key" style="background:var(--heard)"></span>Heard (lower marks){{end}}{{if .Night}} · <span class="key" style="background:var(--night)"></span>Night · <span class="key" style="background:var(--dawnshade)"></span>Dawn chorus{{end}}{{end}}</p>{{end}}
 <table class="sumtable"><tr><th>Name</th><th>Visits</th>{{if not .One}}<th>Days seen</th>{{end}}<th>First</th><th>Last</th></tr>
-{{range .Rows}}<tr><td><a href="{{at .Link}}">{{.Name}}</a></td><td>{{.Visits}}</td>{{if not $.One}}<td>{{.Days}}</td>{{end}}
+{{with .Axis}}<tr class="strip"><td colspan="4"><svg class="ribbon" width="100%" height="14" aria-hidden="true">{{range .Ticks}}<text x="{{.X}}" y="11" text-anchor="{{.Anchor}}">{{.Text}}</text>{{end}}</svg></td></tr>{{end}}
+{{range .Rows}}<tr{{if .Ribbon}} class="named"{{end}}><td><a href="{{at .Link}}">{{.Name}}</a></td><td>{{.Visits}}</td>{{if not $.One}}<td>{{.Days}}</td>{{end}}
 <td>{{if index .First 0}}<span>{{index .First 0}}</span>{{end}}<span>{{index .First 1}}</span></td>
 <td>{{if index .Last 0}}<span>{{index .Last 0}}</span>{{end}}<span>{{index .Last 1}}</span></td></tr>
-{{end}}</table>
+{{with .Ribbon}}<tr class="strip"><td colspan="4">{{template "ribbon" .}}</td></tr>
+{{end}}{{end}}</table>
 {{else}}<p class="dim">No visits counted in {{if .One}}this day{{else}}these days{{end}}.</p>{{end}}
 <h2>Sunrise and sunset</h2>
 {{range .Sun}}<div>{{.}}</div>

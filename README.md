@@ -148,7 +148,8 @@ browser on the same computer; from Windows this reaches the program in WSL.
 
 - **Today** (`/`): one day across every live run of that day, so a restart does
   not split it. The species counted with their best picture, then every visit,
-  newest first. `?day=2026-12-25` shows an earlier day, `?run=` one run or
+  newest first, with the day's highlights and dawn chorus and the sun shaded on
+  the hour chart. `?day=2026-12-25` shows an earlier day, `?run=` one run or
   replay. A live run adds a status line. The list can be narrowed to one
   species, camera or area.
 - **Several visits at once:** **Select** on Today, tick visits (or **Select all
@@ -356,7 +357,7 @@ how many sightings were dropped for showing no bird there.
 
 ## Summaries
 
-**Summary** on Today and the Feeder list says what a day, week, month, year or
+The **Summary** tab says what a day, week, month, year or
 any dates held: new species, highlights, the busiest hours, the dawn chorus,
 sunrise and sunset. All from the box's own data: [docs/summaries.md](docs/summaries.md).
 
