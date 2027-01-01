@@ -149,7 +149,10 @@ Each source has three settings, `soundFilter` in `lifercam.json`:
   to learn the noise.
 
 All three start off: filters like these were measured to lose birds on a test
-feeder, and can make the model name birds that are not there. **Try** changes
+feeder, and can make the model name birds that are not there. On three and a
+half hours of feeder sound every setting lost birds; a low-pass at 10 kHz lost
+the fewest, and taking away steady noise, at every strength, brought species
+the unfiltered sound never had. **Try** changes
 only what the page plays; **Save for this source** also changes what the model
 hears, within a few seconds and without starting the camera again. The
 recordings kept of heard birds stay as the sound arrived. The list of birds

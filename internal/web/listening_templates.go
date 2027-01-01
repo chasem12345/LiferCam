@@ -43,6 +43,7 @@ var soundTmpl = mk("sound", head+`
     <div class="btns"><button type="button" id="try">Try</button><button class="primary">Save for this source</button></div>
     <div class="dim" id="saved" role="status">Try changes only what you hear and see here.</div>
     <div class="dim">Filters like these were measured to lose birds on a test feeder, so they are off unless you choose them; the list of birds heard over the next days is the real test.</div>
+    <div class="dim">Taking away steady noise, at any strength, also made the model name birds that were not in the unfiltered sound. It is best kept for listening with Try.</div>
   </form>
 </section>
 </div>
