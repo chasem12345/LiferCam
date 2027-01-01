@@ -82,8 +82,15 @@ Wren", "Heard for the first time: Carolina Wren", "Heard again: Carolina Wren".
 The [LiferCam Proxy app](home-assistant-app.md) puts it in for you and keeps it
 up to date. Without the app:
 
-LiferCam's code is not public, so there is no web address to import from. Copy
-the file:
+On the Blueprints page (**Settings**, **Automations & scenes**, **Blueprints**)
+select **Import blueprint**, enter
+
+```
+https://github.com/chasem12345/LiferCam/blob/main/docs/blueprints/lifercam_alert.yaml
+```
+
+select **Preview**, then **Import blueprint**. Home Assistant asks you to
+continue only if you trust the source. Or copy the file by hand:
 
 1. In Home Assistant's configuration folder (where `configuration.yaml` is),
    make the folder `blueprints/automation/lifercam/`. The File editor or Samba
@@ -94,11 +101,10 @@ the file:
    **LiferCam bird alert**, fill in the form and select **Save**. Give the
    automation a name.
 
-If the file is ever put at a web address, use **Import blueprint** on the
-Blueprints page instead, enter the address, select **Preview**, then **Import
-blueprint**.
-
-To update it, copy the new file over the old one and reload the automations.
+To update it, import it again (an imported blueprint can be re-imported from
+its menu on the Blueprints page), or copy the new file over the old one and
+reload the automations. ([Home Assistant: using automation
+blueprints](https://www.home-assistant.io/docs/automation/using_blueprints/))
 You can make more than one automation from it, for example one for your phone
 and one for another person's.
 
