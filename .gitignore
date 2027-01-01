@@ -26,3 +26,6 @@ compose.override.yaml
 
 # The maintainers' measurement notes stay on their own machine
 /docs/measured/
+
+# Maintainers' own tools that are not published (the LiferList dev fetch tool)
+/local/

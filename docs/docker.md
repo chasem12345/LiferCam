@@ -5,8 +5,6 @@ Intel or AMD machine with Docker and Docker Compose. No graphics card is used.
 
 It can run beside Frigate: both read the camera at the same time.
 
-To run it inside Home Assistant instead, see [addon.md](addon.md).
-
 ## What you need
 
 - This repo, cloned on the machine.

@@ -5,7 +5,7 @@
 //	lcplaces pack -in FOLDER -out FILE
 //	lcplaces show FILE [-country US -state US-OK -month 12]
 //
-// pack reads the saved answers (counts-*.json, the files lccounts writes) in
+// pack reads the saved region-counts answers (counts-*.json) in
 // FOLDER and checks that they agree with each other before it writes anything.
 // show says what is inside a pack and, for one place, what that place holds.
 // Neither touches the network.

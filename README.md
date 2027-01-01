@@ -65,7 +65,6 @@ lifercam -serve-only                         # only show earlier runs
 lcname -models ~/lifercam/models -species ~/lifercam/config/species-us.json \
        -names ~/lifercam/config/bird_names_v2026.json photo.jpg
 lcmotion -map where.pgm ~/lifercam/footage/a.mkv   # only the motion check: how often it fires, and where
-lccounts -country US -state US-OK            # fetch the place's counts from LiferList (see "Place")
 lcfinders -a yolox_s.onnx -asize 640 -b other.onnx -bsize 416 a.mkv   # compare two bird finders on the same footage
 ```
 
@@ -253,18 +252,17 @@ read with no network and no sign-in.
 - The pack carries the credit for its data (`Places.Credit`); it must be shown
   wherever the lists are used.
 
-Making the pack (`lcplaces`):
+The pack comes in the models bundle. Making or looking into one (`lcplaces`),
+from a folder of saved answers (`counts-*.json`, one per area and month):
 
 ```sh
-lccounts -all -dir ~/lifercam/counts-all     # every area and month from LiferList's testing site: ask the owner first
 lcplaces pack -in ~/lifercam/counts-all -out ~/lifercam/models/places.pack
 lcplaces show ~/lifercam/models/places.pack -country US -state US-OK -month 12
 ```
 
-`lccounts -all` makes 1,248 reads with one sign-in, at most `-rate` (2) a
-second, and skips files already there, so a stopped run is carried on by
-running it again. The packer refuses answers that disagree with each other
-(two sides of a reload of LiferList's data).
+The packer refuses answers that disagree with each other (two sides of a
+reload of LiferList's data). The tool that fetched the answers is not part of
+this repo.
 
 ### A bird never recorded in the state waits for a yes
 
@@ -273,26 +271,6 @@ the weighting only makes a bird that was never recorded in the state less
 likely. With a state in use, a sighting whose best guess has no record in the
 state's all-year table is not named by the box: it is saved with the note
 "never recorded in US-OK" and waits on Check.
-
-### Fetching the counts: `lccounts`
-
-```sh
-lccounts -country US -state US-OK -months 12,1     # writes counts-US-OK-12.json and -1.json into ~/lifercam/config
-```
-
-A bench tool, until LiferCam has its own pairing with LiferList. It signs in
-the way LiferCull does (the browser sign-in, with LiferCull's desktop client,
-so the account needs a plan that may connect LiferCull) and talks to LiferList's
-testing site only:
-
-1. it prints one address; open it in a browser on this computer and sign in;
-2. the browser comes back to a port on this computer and the counts are read;
-3. the sign-in is revoked again. No token is written to disk, printed or put
-   in an error.
-
-Only the country, the state and the month are sent: never a coordinate or a
-place name. An answer that is not for the place and month asked for, or that
-lists too few species, is not saved.
 
 ## A species needs one clear sighting first
 
