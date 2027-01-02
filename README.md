@@ -147,9 +147,13 @@ on, or afterwards with `-serve-only`). Open `http://localhost:8090` in a
 browser on the same computer; from Windows this reaches the program in WSL.
 
 - **Today** (`/`): one day across every live run of that day, so a restart does
-  not split it. The species counted with their best picture, then every visit,
-  newest first, with the day's highlights and dawn chorus and the sun shaded on
-  the hour chart. `?day=2026-12-25` shows an earlier day, `?run=` one run or
+  not split it. Big numbers for visits seen, times heard, species and visits
+  waiting for your yes; a Heard card with **Listen** for each species; a tile
+  for each species with its best picture and how often it was seen and heard
+  (a bird only heard gets a tile too, marked Heard only); then every visit,
+  newest first, with the day's highlights and dawn chorus and the hour chart
+  (seen and heard in two colours, the sun shaded). `?day=2026-12-25` shows an
+  earlier day, `?run=` one run or
   replay. A live run adds a status line. The list can be narrowed to one
   species or area. With more than one camera, buttons (**All cameras** and one
   each) narrow the species, counts, chart and visits to one camera
@@ -190,9 +194,12 @@ browser on the same computer; from Windows this reaches the program in WSL.
   for a person) changes no name and no count. Skip and Undo are there too.
   `go run ./cmd/lclabels -out labels.tsv` writes every label, from this page or
   any other, with its pictures' paths; it only reads the database.
-- **Feeder list** (`/list`): every species said yes to, with first seen, last
-  seen, visits, how regular it is and its last seven days as a small line. Typing
-  in the find box narrows the list.
+- **Feeder list** (`/list`): a tile for every species said yes to, and every
+  species heard (marked Heard only when it has no counted visit), with its
+  picture, how often it was seen and heard, when it was last seen and heard, how
+  regular it is and its last seven days as a small line. **All**, **Seen** and
+  **Heard** narrow it; it sorts by most seen, most heard, latest or name. Typing
+  in the find box narrows it too.
 - **Kept** (`/kept`, linked from the Feeder list and a kept visit): each
   species' first and newest counted visit side by side, then every visit kept
   for good, by species. Clips play there too.

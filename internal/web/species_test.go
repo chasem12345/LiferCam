@@ -51,7 +51,7 @@ func TestTheSpeciesPageShowsWhatTheMarksLeaveCounted(t *testing.T) {
 	// Named but not answered at the feeder: nothing counts yet.
 	body := page("card")
 	want(t, "before any mark", body, "<h1>Northern Cardinal</h1>", "Sci Northern Cardinal", "No visits yet.")
-	if strings.Contains(body, "<svg") {
+	if strings.Contains(body, `class="chart"`) {
 		t.Error("a chart with nothing to show")
 	}
 
@@ -59,7 +59,7 @@ func TestTheSpeciesPageShowsWhatTheMarksLeaveCounted(t *testing.T) {
 		t.Fatal(err)
 	}
 	body = page("card")
-	want(t, "after Right", body, "<dt>Visits</dt><dd>1</dd>", "<dt>Days seen</dt><dd>1</dd>", "Wed 23 Dec 2026, 10:00 am",
+	want(t, "after Right", body, `<dd class="seen">1</dd><dt>Visits</dt>`, "<dd>1</dd><dt>Days seen</dt>", "Wed 23 Dec 2026, 10:00 am",
 		`aria-label="Visits by hour of the day over the last 30 days: 1 visit. Most: 10 am, 1 visit."`,
 		"<title>10 am: 1 visit</title>", "<title>11 am: 0 visits</title>", "<title>Wed 23 Dec: 1 visit</title>",
 		"<title>Dec 2026: 1 visit</title>", `href="/visit?id=v1&amp;run=`, `<img src="/media/`)
@@ -69,9 +69,9 @@ func TestTheSpeciesPageShowsWhatTheMarksLeaveCounted(t *testing.T) {
 		t.Fatal(err)
 	}
 	want(t, "old name", page("card"), "No visits yet.")
-	want(t, "new name", page("jay"), "<dt>Visits</dt><dd>1</dd>", "<title>10 am: 1 visit</title>")
+	want(t, "new name", page("jay"), `<dd class="seen">1</dd><dt>Visits</dt>`, "<title>10 am: 1 visit</title>")
 	_, list := get(t, srv, "/list")
-	want(t, "feeder list", list, `href="/species?id=jay"`, "1 visit")
+	want(t, "feeder list", list, `href="/species?id=jay"`, "seen &times; 1")
 
 	if err := f.st.SetMark(f.r1, "v1", store.VerdictNotBird, ""); err != nil {
 		t.Fatal(err)
@@ -100,9 +100,9 @@ func TestTheListAndSpeciesPageSayHowRegular(t *testing.T) {
 		f.visitAt(t, int64(100+i), fixtureNow.AddDate(0, 0, -i-1), "card")
 	}
 	_, list = get(t, srv, "/list")
-	want(t, "list", list, `<b>Northern Cardinal</b><span class="tag">Daily</span>`, `href="/species?id=card"`, "7 visits")
+	want(t, "list", list, `<span class="pill seen">seen &times; 7</span><span class="tag">Daily</span>`, `href="/species?id=card"`)
 	_, body := get(t, srv, "/species?id=card")
-	want(t, "species page", body, `<span class="tag good">Daily</span>`, "seen on 7 of the 7 days", "<dt>Visits</dt><dd>7</dd>")
+	want(t, "species page", body, `<span class="tag good">Daily</span>`, "seen on 7 of the 7 days", `<dd class="seen">7</dd><dt>Visits</dt>`)
 }
 
 func TestTodayShowsAChartAndWhoIsBack(t *testing.T) {
@@ -120,8 +120,8 @@ func TestTodayShowsAChartAndWhoIsBack(t *testing.T) {
 	want(t, "day", body, "Back after 12 days")
 
 	_, body = get(t, f.srv, "/?day=2026-12-01")
-	want(t, "empty day", body, "No visits yet.")
-	if strings.Contains(body, "<svg") {
+	want(t, "empty day", body, "Nothing seen or heard yet.")
+	if strings.Contains(body, `class="chart"`) {
 		t.Error("a chart with nothing to show")
 	}
 }

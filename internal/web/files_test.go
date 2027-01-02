@@ -93,7 +93,7 @@ func TestTheFeederListAndTheDayAreSavedAsFiles(t *testing.T) {
 		t.Errorf("a bad day: %d", code)
 	}
 	_, body := get(t, srv, "/list")
-	want(t, "list", body, `<a href="/list.csv">Save this list as a file</a>`)
+	want(t, "list", body, `href="/list.csv">Save as a file</a>`)
 	_, body = get(t, srv, "/?day=2026-12-23")
 	want(t, "today", body, `<a href="/day.csv?day=2026-12-23&amp;run=">Save this day as a file</a>`)
 }
@@ -206,7 +206,7 @@ func TestNoPageShowsABrokenPictureAfterBirdsNotNamedAreCleared(t *testing.T) {
 		}
 	}
 	_, body := get(t, f.srv, pages[4])
-	if strings.Contains(body, "<img") {
+	if strings.Contains(body, `<img src="/media/`) {
 		t.Error("the cleared visit still shows a picture")
 	}
 }

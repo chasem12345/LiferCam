@@ -20,27 +20,31 @@ any two dates.
 
 ## What it says
 
-- **Counts:** visits counted, species, days watched. Each is compared with the
+- **Counts:** visits counted, times heard, species seen, species only heard,
+  days watched. Each is compared with the
   same number of days just before. Nothing is compared when nothing at all was
   recorded then. A day is watched when any visit was recorded on it.
 - **Counted** means what it means everywhere else: your marks and answers are
   applied, and replays are left out. The numbers are those of Today and of the
   species pages. Visits still waiting for your yes are only mentioned.
 - **New species:** those whose first counted visit ever is in these days.
-- **Busiest hours:** counted visits by the hour they started.
+- **Busiest hours:** counted visits by the hour they started, and beside them
+  (in a second colour, on the same scale) the times heard.
 - **Visits per day** when more than one day is shown, per week past two months,
-  per month past two years. Weeks start on Monday.
-- **Species:** visits, days seen, first and last time.
+  per month past two years, with times heard beside them. Weeks start on Monday.
+- **Species:** times seen and heard, days seen, first and last time. A species
+  only heard in these days gets a row too, after those seen.
 - **Day strips,** when one day is shown: under each species in that table, a
   strip from midnight to midnight with a mark for every counted visit and, when
   LiferCam was listening, one for every sound of it heard (below, in a second
   colour). Night and the dawn chorus are shaded. Past 150 marks a strip shows
-  how thick they were in each quarter of an hour. A species only heard has no
-  strip.
+  how thick they were in each quarter of an hour. A species only heard has a
+  strip of sounds only.
 
 ## The sun on the hour charts
 
-"Visits by hour" on Today, the hour chart of a species and "Busiest hours" of a
+The hour chart on Today ("Seen and heard by hour" while LiferCam listens), the
+hour chart of a species and "Busiest hours" of a
 one-day summary shade the hours with no sun and draw a dashed line at sunrise
 and at sunset. The species chart covers 30 days and shows today's sun.
 

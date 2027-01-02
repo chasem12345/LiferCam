@@ -95,7 +95,7 @@ func TestTheLivePageHasAPlayerForEachCamera(t *testing.T) {
 		if n := strings.Count(body, `class="live-sharp"`); n != c.sharpBoxes {
 			t.Errorf("%d Sharp boxes, want %d", n, c.sharpBoxes)
 		}
-		if !strings.Contains(body, `<a href="/live" class="on">Live</a>`) {
+		if !strings.Contains(body, `<a href="/live" class="on" aria-current="page">`) {
 			t.Error("the navigation does not mark Live")
 		}
 	}

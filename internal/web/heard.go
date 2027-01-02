@@ -21,7 +21,9 @@ type heardView struct {
 	Times           string // "once", "4 times"
 	First, Last     string
 	Listen          string // where its sounds of the day are, on the day page
+	N               int    // how many times
 	id              string
+	last            time.Time
 }
 
 func timesText(n int) string {
@@ -51,7 +53,7 @@ func (s *Server) notRuledOut(heard []store.HeardSpecies) ([]store.HeardSpecies, 
 
 func (s *Server) heardView(h store.HeardSpecies, layout string) heardView {
 	return heardView{id: h.Species, Name: s.name(h.Species), Sci: s.sci(h.Species), Link: speciesLink(h.Species), Times: timesText(h.Times),
-		First: h.First.In(s.loc()).Format(layout), Last: h.Last.In(s.loc()).Format(layout)}
+		First: h.First.In(s.loc()).Format(layout), Last: h.Last.In(s.loc()).Format(layout), N: h.Times, last: h.Last}
 }
 
 // heardOnDay is the day page's list: a line a species, the most often heard
@@ -71,6 +73,25 @@ func (s *Server) heardOnDay(run string, day, next time.Time) ([]heardView, error
 		out = append(out, v)
 	}
 	return out, nil
+}
+
+// heardTimes calls fn with the species and start of each run of sound of a
+// day that counts as heard: not taken out, not held back, not ruled out.
+func (s *Server) heardTimes(run string, day, next time.Time, fn func(species string, at time.Time)) error {
+	runs, err := s.Store.HeardRuns(run, day, next)
+	if err != nil || len(runs) == 0 {
+		return err
+	}
+	fe, err := s.Store.Feeder()
+	if err != nil {
+		return err
+	}
+	for _, h := range runs {
+		if !h.NotBird && fe[h.Species].Answer != store.AnswerNever {
+			fn(h.Species, h.Start)
+		}
+	}
+	return nil
 }
 
 // heardDuring names the species the visit's camera heard around a visit, and
@@ -100,27 +121,4 @@ func (s *Server) heardDuring(e store.EffVisit) (string, error) {
 		}
 	}
 	return strings.Join(names, ", "), nil
-}
-
-// heardNotSeen lists the species heard by a live run that no visit counts.
-func (s *Server) heardNotSeen(seen []speciesView, q string) ([]heardView, error) {
-	heard, err := s.Store.HeardIn("", time.Time{}, time.Time{})
-	if err != nil {
-		return nil, err
-	}
-	if heard, err = s.notRuledOut(heard); err != nil {
-		return nil, err
-	}
-	counted := map[string]bool{}
-	for _, sp := range seen {
-		counted[sp.id] = true
-	}
-	var out []heardView
-	for _, h := range heard {
-		v := s.heardView(h, "Mon 2 Jan 2006, 3:04 pm")
-		if !counted[h.Species] && strings.Contains(strings.ToLower(v.Name+" "+v.Sci), strings.ToLower(q)) {
-			out = append(out, v)
-		}
-	}
-	return out, nil
 }

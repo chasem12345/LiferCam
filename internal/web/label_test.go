@@ -76,7 +76,7 @@ func TestAnUnclearLabelOnTheOtherPages(t *testing.T) {
 	_, before := get(t, f.srv, "/")
 	post(t, f.srv, "/label/mark", url.Values{"run": {f.r1}, "id": {"v1"}, "verdict": {"unclear"}}, nil)
 	_, after := get(t, f.srv, "/")
-	want(t, "day page", after, "0 visits", "3 to check")
+	want(t, "day page", after, `<span class="num">0</span><span class="lbl">Visits seen</span>`, "3 to check")
 	if strings.Count(before, "waiting for your yes") != strings.Count(after, "waiting for your yes") {
 		t.Error("an unclear mark changed what waits")
 	}

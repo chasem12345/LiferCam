@@ -22,13 +22,6 @@ type sparkline struct {
 	LastX, LastY  string // today's dot
 }
 
-type listTile struct {
-	speciesView
-	Spark  sparkline
-	Find   string // the names, in lower case, for the find box
-	Hidden bool   // does not match what was asked for
-}
-
 // newSparkline draws visits a day, oldest first, each line on its own scale.
 func newSparkline(days [sparkDays]int) sparkline {
 	top := 1
@@ -80,11 +73,11 @@ const listScript = `<script>
 var box=document.getElementById("find"),none=document.getElementById("nomatch");
 if(!box)return;
 function find(){
-var q=box.value.trim().toLowerCase(),tiles=document.querySelectorAll("[data-find]"),shown=0;
+var q=box.value.trim().toLowerCase(),tiles=document.querySelectorAll(".tile[data-find]"),shown=0;
 for(var i=0;i<tiles.length;i++){
 var no=tiles[i].dataset.find.indexOf(q)<0;
 tiles[i].hidden=no;
-if(!no&&tiles[i].classList.contains("card"))shown++;
+if(!no)shown++;
 }
 if(none)none.hidden=shown>0;
 }
@@ -92,9 +85,3 @@ box.addEventListener("input",find);
 find();
 })();
 </script>`
-
-const listCSS = `<style>
-.spark { display: block; margin: 4px 0; overflow: visible; }
-.spark polyline { fill: none; stroke: var(--accent); stroke-width: 1.5; stroke-linejoin: round; }
-.spark circle { fill: var(--accent); }
-</style>`

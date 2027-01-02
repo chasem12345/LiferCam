@@ -4,10 +4,12 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 
 	"lifercam/internal/stats"
+	"lifercam/internal/store"
 )
 
 // The page of one species: what it has done at the feeder, over every live run.
@@ -39,7 +41,14 @@ type speciesData struct {
 	Name, Sci, Regularity string
 	Typical               string // when it usually comes (typical.go)
 	First, Last           string
+	LastAgo               string // "2 h ago"
+	Pic                   string // the best picture of its newest visits, else a reference photo
+	PicLink               string // the visit of the picture; "" for a reference photo
+	RefPic                bool
 	Visits, Days          int
+	HeardN                int    // times heard
+	HeardAgo              string // when last heard, "5 min ago"
+	Numbers               []bigNum
 	Share                 string // what the label rests on
 	Charts                []speciesChart
 	Newest                []speciesVisit
@@ -79,7 +88,13 @@ func (s *Server) species(w http.ResponseWriter, r *http.Request) {
 	for i, n := range f.MonthsAll {
 		own[i].Visits = n
 	}
-	if err := s.Store.HeardStarts(id, func(at time.Time) { own[at.In(s.loc()).Month()-1].Heard++ }); err != nil {
+	// What was heard is tallied as visits are, so that its charts cover the same
+	// days; a stretch of sound is one "visit" of no length here.
+	sounds := stats.NewTally(s.now(), s.loc())
+	if err := s.Store.HeardStarts(id, func(at time.Time) {
+		own[at.In(s.loc()).Month()-1].Heard++
+		sounds.Count(at, at)
+	}); err != nil {
 		fail(w, err)
 		return
 	}
@@ -88,27 +103,41 @@ func (s *Server) species(w http.ResponseWriter, r *http.Request) {
 	if wasHeard {
 		v := s.heardView(heard, "Mon 2 Jan 2006, 3:04 pm")
 		d.Heard = &v
+		d.HeardN, d.HeardAgo = heard.Times, agoText(heard.Last, s.now(), s.loc())
 	}
 	if d.Sounds, d.Never, err = s.speciesSoundsOf(id, pg.Next); err != nil {
 		fail(w, err)
 		return
+	}
+	if f.Visits > 0 || wasHeard {
+		h := sounds.Figures()
+		var heardHours *[24]int
+		var heardDays, heardMonths []stats.Count
+		if wasHeard {
+			heardHours, heardDays, heardMonths = &h.Hours30, h.Last30, h.Months
+		}
+		what := "Visits"
+		if wasHeard {
+			what = "Seen and heard"
+		}
+		const none = "Not seen or heard in the last 30 days."
+		d.Charts = []speciesChart{
+			{"By hour of the day, last 30 days", none, hourChart(what+" by hour of the day over the last 30 days", f.Hours30, heardHours)},
+			{"Per day, last 30 days", none, dayChart(what+" per day over the last 30 days", f.Last30, heardDays)},
+			{"Per month, last 12 months", "Not seen or heard in the last 12 months.", monthChart(what+" per month over the last 12 months", f.Months, heardMonths)},
+		}
+		d.Charts[0].Chart.shade(s.sunOn(s.startOfDay(s.now())))
 	}
 	if f.Visits > 0 {
 		d.Regularity = regularityText(f.Regularity)
 		d.Typical = s.typical(f.HoursAll)
 		d.First = f.First.In(s.loc()).Format("Mon 2 Jan 2006, 3:04 pm")
 		d.Last = f.Last.In(s.loc()).Format("Mon 2 Jan 2006, 3:04 pm")
+		d.LastAgo = agoText(f.Last, s.now(), s.loc())
 		if f.Regularity != stats.NoLabel {
 			d.Share = fmt.Sprintf("In the last %d days, seen on %d of the %s with a visit of any kind.",
 				stats.Window, f.SeenDays, plural(f.WatchedDays, "day", "days"))
 		}
-		const none = "No visits in the last 30 days."
-		d.Charts = []speciesChart{
-			{"By hour of the day, last 30 days", none, hourChart("Visits by hour of the day over the last 30 days", f.Hours30)},
-			{"Per day, last 30 days", none, dayChart("Visits per day over the last 30 days", f.Last30)},
-			{"Per month, last 12 months", "No visits in the last 12 months.", monthChart("Visits per month over the last 12 months", f.Months)},
-		}
-		d.Charts[0].Chart.shade(s.sunOn(s.startOfDay(s.now())))
 		newest, err := s.Store.NewestCounted(id, newestShown)
 		if err != nil {
 			fail(w, err)
@@ -119,9 +148,51 @@ func (s *Server) species(w http.ResponseWriter, r *http.Request) {
 			fail(w, err)
 			return
 		}
+		best := -1.0
 		for _, e := range newest {
 			d.Newest = append(d.Newest, speciesVisit{keptTag(s.visitView(e), e, kept), e.Start.In(s.loc()).Format(dateFormat)})
+			if p := effP(e); p > best && e.BestFile != "" {
+				best, d.Pic, d.PicLink = p, mediaURL(e.BestFile), visitLink(store.VisitRef{Run: e.Run, ID: e.ID})
+			}
 		}
 	}
+	if d.Pic == "" {
+		d.Pic, d.RefPic = s.refPhoto(id), true
+	}
+	d.Numbers = s.speciesNumbers(f, heard, wasHeard)
 	render(w, r, speciesTmpl, d)
+}
+
+// bigNum is one of the big numbers at the top of a page.
+type bigNum struct {
+	Label, Value, Note string
+	Class              string // "seen", "heard" or ""
+}
+
+// speciesNumbers are the big numbers of a species page.
+func (s *Server) speciesNumbers(f stats.Figures, heard store.HeardSpecies, wasHeard bool) []bigNum {
+	const full = "Mon 2 Jan 2006, 3:04 pm"
+	var out []bigNum
+	when := func(label string, t time.Time) bigNum {
+		t = t.In(s.loc())
+		return bigNum{Label: label, Value: t.Format("2 Jan 2006"), Note: t.Format(full)}
+	}
+	ago := func(label string, t time.Time) bigNum {
+		return bigNum{Label: label, Value: agoText(t, s.now(), s.loc()), Note: t.In(s.loc()).Format(full)}
+	}
+	if f.Visits > 0 {
+		out = append(out, bigNum{Label: "Visits", Value: strconv.Itoa(f.Visits), Class: "seen"})
+	}
+	if wasHeard {
+		out = append(out, bigNum{Label: "Times heard", Value: strconv.Itoa(heard.Times), Class: "heard"})
+	}
+	if f.Visits > 0 {
+		out = append(out, bigNum{Label: "Days seen", Value: strconv.Itoa(f.Days)}, when("First seen", f.First), ago("Last seen", f.Last))
+	} else if wasHeard {
+		out = append(out, when("First heard", heard.First))
+	}
+	if wasHeard {
+		out = append(out, ago("Last heard", heard.Last))
+	}
+	return out
 }

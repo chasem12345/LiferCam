@@ -29,7 +29,7 @@ func TestAFirstStartPointsAtSettings(t *testing.T) {
 	srv := httptest.NewServer((&Server{Store: st, Setup: emptySetup{}}).Handler())
 	defer srv.Close()
 	_, body := get(t, srv, "/")
-	want(t, "first day page", body, "No camera yet", `href="/settings"`, ">Settings</a>")
+	want(t, "first day page", body, "No camera yet", `href="/settings"`, "Open Settings</a>")
 	_, body = get(t, srv, "/settings")
 	want(t, "settings", body, "No camera yet. Add one", "Add a camera", "Somewhere else", "Always on", "90%", "2 minutes")
 }

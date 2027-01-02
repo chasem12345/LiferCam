@@ -30,8 +30,9 @@ func TestTheDayPageListsWhatWasHeardOneLineASpecies(t *testing.T) {
 	f.hear(t, f.r2, "card", 4*time.Hour)
 	f.hear(t, f.replay, "rare", 5*time.Hour)
 	_, body := get(t, f.srv, "/")
-	want(t, "day page", body, "<h2>Heard</h2>", "40 times · last at 10:39 am", "once · last at 2:00 pm", `href="/species?id=jay"`)
-	if n := strings.Count(body, `href="/species?id=jay"`); n != 1 {
+	want(t, "day page", body, "<h2>Heard</h2>", `&times; 40</span><span class="dim">last at 10:39 am`, `&times; 1</span><span class="dim">last at 2:00 pm`, `href="/species?id=jay"`)
+	heard := card(t, body, "Heard")
+	if n := strings.Count(heard, `href="/species?id=jay"`); n != 1 {
 		t.Errorf("the jay has %d lines", n)
 	}
 	if strings.Contains(body, `href="/species?id=rare"`) {
@@ -74,7 +75,7 @@ func TestTheSpeciesPageSaysHowOftenItWasHeard(t *testing.T) {
 	f.hear(t, f.r2, "card", 4*time.Hour)
 	// Nothing has counted yet, so only the sound is told.
 	_, body := get(t, f.srv, "/species?id=card")
-	want(t, "species page", body, "No visits yet.", "Times heard", "2 times", "Wed 23 Dec 2026, 10:01 am", "Wed 23 Dec 2026, 2:00 pm")
+	want(t, "species page", body, "No visits yet.", "Times heard", `<dd class="heard">2</dd>`, "Heard &times; 2", "Wed 23 Dec 2026, 10:01 am", "Wed 23 Dec 2026, 2:00 pm")
 	if err := f.st.SetFeeder("card", store.AnswerYes); err != nil {
 		t.Fatal(err)
 	}
@@ -91,10 +92,12 @@ func TestTheFeederListKeepsHeardButNotSeenApart(t *testing.T) {
 	}
 	_, check := get(t, f.srv, "/check")
 	_, body := get(t, f.srv, "/list")
-	want(t, "feeder list", body, "Heard but not seen", `href="/species?id=jay"`, "1 species seen at this feeder")
-	_, apart, _ := strings.Cut(body, "Heard but not seen")
-	if strings.Contains(apart, `id=card"`) {
-		t.Error("a species that was seen is listed as not seen")
+	want(t, "feeder list", body, `href="/species?id=jay"`, "1 species seen at this feeder, and 1 heard only.")
+	if got := tileOf(t, body, "jay"); !strings.Contains(got, "Heard only") || !strings.Contains(got, `<span class="pill heard">heard &times; 1</span>`) || strings.Contains(got, "pill seen") {
+		t.Errorf("the jay, heard only:\n%s", got)
+	}
+	if got := tileOf(t, body, "card"); strings.Contains(got, "Heard only") || !strings.Contains(got, "pill seen") || !strings.Contains(got, "pill heard") {
+		t.Errorf("the cardinal, seen and heard:\n%s", got)
 	}
 	if strings.Contains(check, `name="species" value="jay"`) {
 		t.Error("a heard bird made a card to check")
@@ -103,7 +106,7 @@ func TestTheFeederListKeepsHeardButNotSeenApart(t *testing.T) {
 	if err := f.st.SetFeeder("jay", store.AnswerNever); err != nil {
 		t.Fatal(err)
 	}
-	if _, body = get(t, f.srv, "/list"); strings.Contains(body, "Heard but not seen") {
+	if _, body = get(t, f.srv, "/list"); strings.Contains(body, "Heard only") || strings.Contains(body, `href="/species?id=jay"`) {
 		t.Error("a ruled out species is listed as heard")
 	}
 }
@@ -175,5 +178,86 @@ func TestTheSoundModelIsChosenOnSettings(t *testing.T) {
 	model = ""
 	if code, _, _ := post(t, srv, "/settings/sound", url.Values{"listen": {"on"}, "model": {"x"}}, nil); code == 303 || model != "" {
 		t.Errorf("an unknown model: %d %q", code, model)
+	}
+}
+
+// tileOf is the tile of one species on a page.
+func tileOf(t *testing.T, body, id string) string {
+	t.Helper()
+	at := strings.Index(body, `href="/species?id=`+id+`"><span class="name">`)
+	if at < 0 {
+		t.Fatalf("no tile of %s", id)
+	}
+	start := strings.LastIndex(body[:at], "<article")
+	end := strings.Index(body[at:], "</article>")
+	return body[start : at+end]
+}
+
+func TestTheFeederListFiltersSeenAndHeard(t *testing.T) {
+	f := newFixture(t)
+	f.hear(t, f.r1, "card", time.Minute)
+	f.hear(t, f.r1, "jay", time.Minute)
+	f.hear(t, f.r1, "jay", 2*time.Minute)
+	if err := f.st.SetFeeder("card", store.AnswerYes); err != nil {
+		t.Fatal(err)
+	}
+	_, all := get(t, f.srv, "/list")
+	want(t, "all", all, `class="btn on" href="/list?sort=visits" aria-current="true">All</a>`, `href="/list?show=seen&amp;sort=visits">Seen</a>`,
+		`href="/list?show=heard&amp;sort=visits">Heard</a>`, `href="/species?id=jay"><span class="name">`, `href="/species?id=card"><span class="name">`)
+	_, seen := get(t, f.srv, "/list?show=seen")
+	if strings.Contains(seen, `href="/species?id=jay"><span class="name">`) || !strings.Contains(seen, `href="/species?id=card"><span class="name">`) {
+		t.Error("Seen shows a bird only heard, or leaves out one seen")
+	}
+	want(t, "seen", seen, `class="btn on" href="/list?show=seen&amp;sort=visits" aria-current="true">Seen</a>`, `<input type="hidden" name="show" value="seen">`)
+	_, heard := get(t, f.srv, "/list?show=heard&sort=heard")
+	want(t, "heard", heard, `href="/species?id=jay"><span class="name">`, `href="/species?id=card"><span class="name">`)
+	if strings.Index(heard, "id=jay") > strings.Index(heard, "id=card") {
+		t.Error("Most heard does not put the jay, heard twice, first")
+	}
+	// A filter that matches nothing says so.
+	g := newFixture(t)
+	g.hear(t, g.r1, "jay", time.Minute)
+	_, none := get(t, g.srv, "/list?show=seen")
+	want(t, "seen, with nothing seen", none, "No species is seen yet.")
+}
+
+func TestTheDayPageShowsBirdsOnlyHeardAsTiles(t *testing.T) {
+	f := newFixture(t)
+	if err := f.st.SetFeeder("card", store.AnswerYes); err != nil {
+		t.Fatal(err)
+	}
+	f.hear(t, f.r1, "card", 2*time.Hour)
+	f.hear(t, f.r1, "jay", time.Hour)
+	f.hear(t, f.r1, "jay", 3*time.Hour)
+	// Held back by the rare-bird rule: it is in no tile and no number.
+	if err := f.st.SaveHeard(f.r1, []store.Heard{{Camera: "feeder", Species: "rare", Start: time.Date(2026, 12, 23, 12, 0, 0, 0, time.UTC),
+		End: time.Date(2026, 12, 23, 12, 0, 5, 0, time.UTC), Held: true}}); err != nil {
+		t.Fatal(err)
+	}
+	_, body := get(t, f.srv, "/")
+	want(t, "day", body, "Species today", `<span class="num">1</span><span class="lbl">Visits seen</span>`,
+		`<span class="num">3</span><span class="lbl">Times heard</span>`, `<span class="num">2</span><span class="lbl">Species</span><span class="note">1 seen, 1 heard only</span>`,
+		"Seen and heard by hour", `<i class="key heard"></i>Heard`, `class="heard"`)
+	jay := tileOf(t, body, "jay")
+	want(t, "jay tile", jay, "Heard only", `<span class="pill heard">heard &times; 2</span>`, "last heard 1:00 pm", `class="nopic"`)
+	if strings.Contains(jay, "pill seen") {
+		t.Error("a bird only heard has a seen pill")
+	}
+	card := tileOf(t, body, "card")
+	want(t, "cardinal tile", card, `<span class="pill seen">seen &times; 1</span>`, `<span class="pill heard">heard &times; 1</span>`, `<img src="/media/`)
+	if strings.Contains(card, "Heard only") || strings.Contains(body, "id=rare\"><span") {
+		t.Error("the cardinal is marked heard only, or a held bird has a tile")
+	}
+	// A bird heard is still not a visit: nothing new to check.
+	_, check := get(t, f.srv, "/check")
+	if strings.Contains(check, `name="species" value="jay"`) {
+		t.Error("a heard bird made a card to check")
+	}
+	// Ruled out, it is gone from the day.
+	if err := f.st.SetFeeder("jay", store.AnswerNever); err != nil {
+		t.Fatal(err)
+	}
+	if _, body = get(t, f.srv, "/"); strings.Contains(body, `href="/species?id=jay"`) {
+		t.Error("a ruled out bird is shown as heard")
 	}
 }

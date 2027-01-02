@@ -34,14 +34,14 @@ func TestTheSummarySaysWhatTheDayPageSays(t *testing.T) {
 	srv := at(f, &Whereabouts{Country: "US", State: "US-OK"}, t, fixtureNow)
 
 	_, day := get(t, srv, "/?day=2026-12-23")
-	want(t, "day page", day, "2 visits", "2 species", `href="/summary?from=2026-12-23&amp;to=2026-12-23"`)
+	want(t, "day page", day, `<span class="num">2</span><span class="lbl">Visits seen</span>`, `<span class="note">2 seen, 1 heard only</span>`, `href="/summary?from=2026-12-23&amp;to=2026-12-23"`)
 	code, body := get(t, srv, "/summary")
 	if code != 200 {
 		t.Fatal(code)
 	}
-	want(t, "summary", body, "Wed 23 Dec 2026", "<dt>Visits counted</dt><dd>2</dd>", "<dt>Species</dt><dd>2</dd>",
+	want(t, "summary", body, "Wed 23 Dec 2026", `<span class="num">2</span><span class="lbl">Visits counted</span>`, `<span class="num">2</span><span class="lbl">Species seen</span>`, `<span class="num">1</span><span class="lbl">Heard only</span>`,
 		"1 more than the day before", "Today is not over yet.", "Northern Cardinal", "Carolina Wren",
-		"Carolina Wren</a> <span class=\"dim\">first on Wed 23 Dec 2026", "Busiest hours", "for the middle of your state",
+		"Carolina Wren<span>first on Wed 23 Dec 2026", "Busiest hours", "for the middle of your state",
 		"sunrise ", "sunset ", "Dawn chorus", "Blue Jay", "Against sunrise", "First visit: Northern Cardinal")
 	if strings.Contains(body, "Visits per day") || strings.Contains(body, "Days watched") {
 		t.Error("one day is shown as several")
@@ -49,18 +49,22 @@ func TestTheSummarySaysWhatTheDayPageSays(t *testing.T) {
 	if strings.Contains(body, "clip.mkv") {
 		t.Error("a replay leaked")
 	}
-	// The heard jay is in no count and no table of visits.
-	if n := strings.Count(body, ">Blue Jay</a>"); n != 1 {
+	// The heard jay is in no count of visits: it has a row of its own, heard
+	// only, and a line in the dawn chorus.
+	if n := strings.Count(body, ">Blue Jay</a>"); n != 2 {
 		t.Errorf("Blue Jay is listed %d times", n)
 	}
+	want(t, "jay row", body, `>Blue Jay</a><i>Sci Blue Jay</i></span>
+<span class="pills"><span class="pill heard">heard &times; 1</span></span>`)
 
 	_, body = get(t, srv, "/summary?range=week")
-	want(t, "this week", body, "Mon 21 Dec 2026 to Wed 23 Dec 2026", "<dt>Visits counted</dt><dd>3</dd>", "<dt>Days watched</dt><dd>2</dd>",
-		"Visits per day", "Days seen", "The day ", "1 of 1", "Usually first heard", "Earliest against sunrise")
+	want(t, "this week", body, "Mon 21 Dec 2026 to Wed 23 Dec 2026", `<span class="num">3</span><span class="lbl">Visits counted</span>`, `<span class="num">2</span><span class="lbl">Days watched</span>`,
+		"Seen and heard per day", "seen on 2 days", "The day ", "1 of 1", "Usually first heard", "Earliest against sunrise")
 	// The species page counts the same visits.
 	_, sp := get(t, srv, "/species?id=card")
-	want(t, "species page", sp, "<dt>Visits</dt><dd>2</dd>")
-	want(t, "summary table", body, `>Northern Cardinal</a></td><td>2</td><td>2</td>`)
+	want(t, "species page", sp, `<dd class="seen">2</dd><dt>Visits</dt>`)
+	want(t, "summary rows", body, `>Northern Cardinal</a><i>Sci Northern Cardinal</i></span>
+<span class="pills"><span class="pill seen">seen &times; 2</span><span class="tag">seen on 2 days</span>`)
 
 	_, list := get(t, srv, "/list")
 	want(t, "feeder list", list, `href="/summary"`)
@@ -75,7 +79,7 @@ func TestTheSummaryWithNoPlaceSaysWhy(t *testing.T) {
 	f.hear(t, f.r1, "jay", 0)
 	_, body := get(t, at(f, nil, t, fixtureNow), "/summary")
 	want(t, "no place", body, "No sunrise or sunset: LiferCam does not know where the feeder is.", "needs to know where the feeder is",
-		"2 visits are waiting for your check", "No visits counted in this day.")
+		"2 visits are waiting for your check", `<span class="num">0</span><span class="lbl">Visits counted</span>`, `<span class="pill heard">heard &times; 1</span>`)
 	if regexp.MustCompile(`sunrise \d`).MatchString(body) {
 		t.Error("a sunrise with no place")
 	}
@@ -222,5 +226,40 @@ func TestACopyThatOnlyShowsCannotSetTheLocation(t *testing.T) {
 	f := newFixture(t)
 	if code, _, _ := post(t, f.srv, "/settings/where", url.Values{"latitude": {"1"}, "longitude": {"1"}}, nil); code != 404 {
 		t.Error(code)
+	}
+}
+
+func TestASummaryGivesBirdsOnlyHeardARowAndARibbon(t *testing.T) {
+	f := newFixture(t)
+	yes(t, f, "card")
+	f.hear(t, f.r1, "jay", time.Hour)
+	f.hear(t, f.r1, "jay", 2*time.Hour)
+	f.hear(t, f.r1, "card", 3*time.Hour)
+	// Held back by the rare-bird rule, and a bird ruled out: no row for either.
+	if err := f.st.SaveHeard(f.r1, []store.Heard{{Camera: "feeder", Species: "rare", Start: time.Date(2026, 12, 23, 12, 0, 0, 0, time.UTC),
+		End: time.Date(2026, 12, 23, 12, 0, 5, 0, time.UTC), Held: true}}); err != nil {
+		t.Fatal(err)
+	}
+	f.hear(t, f.r1, "wren", 4*time.Hour)
+	if err := f.st.SetFeeder("wren", store.AnswerNever); err != nil {
+		t.Fatal(err)
+	}
+	_, body := get(t, at(f, oklahoma, t, fixtureNow), "/summary")
+	want(t, "summary", body, `<span class="num">1</span><span class="lbl">Visits counted</span>`, `<span class="num">3</span><span class="lbl">Times heard</span>`,
+		`>Northern Cardinal</a><i>Sci Northern Cardinal</i></span>
+<span class="pills"><span class="pill seen">seen &times; 1</span><span class="pill heard">heard &times; 1</span></span>
+<span class="span">10:00 am to 1:00 pm</span>`,
+		`>Blue Jay</a><i>Sci Blue Jay</i></span>
+<span class="pills"><span class="pill heard">heard &times; 2</span></span>
+<span class="span">11:00 am to 12:00 pm</span>`,
+		`aria-label="Blue Jay through the day: 0 visits, heard 2 times"`, `<rect class="heard"`)
+	// The cardinal, seen, comes before the jay, only heard.
+	if strings.Index(body, ">Northern Cardinal</a><i>") > strings.Index(body, ">Blue Jay</a><i>") {
+		t.Error("a bird only heard comes before one seen")
+	}
+	for _, id := range []string{"rare", "wren"} {
+		if strings.Contains(body, `href="/species?id=`+id+`"`) {
+			t.Errorf("%s has a row", id)
+		}
 	}
 }

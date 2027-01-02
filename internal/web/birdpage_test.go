@@ -108,10 +108,10 @@ func TestTheSpeciesPageSaysWhenItComesAndTheListDrawsItsWeek(t *testing.T) {
 	want(t, "species page", body, "Busiest 9 to 10 am.")
 
 	_, list := get(t, srv, "/list")
-	want(t, "list", list, `data-find="northern cardinal sci northern cardinal"><a`, `<svg class="spark"`,
-		`aria-label="Visits a day, last 7 days: 0, 0, 0, 9, 0, 0, 1."`, `id="find"`, `<p class="dim" id="nomatch" hidden>`)
+	want(t, "list", list, `data-find="northern cardinal sci northern cardinal">`, `<svg class="spark"`,
+		`aria-label="Visits a day, last 7 days: 0, 0, 0, 9, 0, 0, 1."`, `id="find"`, `<p class="empty" id="nomatch" hidden>`)
 	_, list = get(t, srv, "/list?q=zzz")
-	want(t, "nothing found", list, `data-find="northern cardinal sci northern cardinal" hidden>`, `<p class="dim" id="nomatch">No species matches that.</p>`)
+	want(t, "nothing found", list, `data-find="northern cardinal sci northern cardinal" hidden>`, `<p class="empty" id="nomatch">No species matches that.</p>`)
 }
 
 func TestTheSpeciesPageFoldsTheSectionsAndMarksTheMonth(t *testing.T) {

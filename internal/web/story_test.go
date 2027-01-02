@@ -57,7 +57,7 @@ func TestTheDayPageTellsTheDawnChorusInTheOrderItStarted(t *testing.T) {
 
 	_, body := get(t, at(f, oklahoma, t, fixtureNow), "/?day=2026-12-23")
 	dawn := card(t, body, "Dawn chorus")
-	want(t, "dawn", dawn, "heard · 20 min before sunrise", "seen · 12 min before sunrise", "min after sunrise",
+	want(t, "dawn", dawn, `heard">heard</span><span class="dim">20 min before sunrise`, `seen">seen</span><span class="dim">12 min before sunrise`, "min after sunrise",
 		`href="/summary?from=2026-12-23&amp;to=2026-12-23">Summary of this day<`)
 	jay, cardinal, wren := strings.Index(dawn, "Blue Jay"), strings.Index(dawn, "Northern Cardinal"), strings.Index(dawn, "Carolina Wren")
 	if jay < 0 || jay > cardinal || cardinal > wren {
@@ -161,7 +161,7 @@ func TestSunShadingStandsAtTheSunsTimes(t *testing.T) {
 		}
 	}
 	d := &daySun{Rise: 0.25, Set: 0.75, RiseAt: day.Add(6 * time.Hour), SetAt: day.Add(18 * time.Hour), kind: sun.Normal}
-	c := hourChart("x", [24]int{7: 1})
+	c := hourChart("x", [24]int{7: 1}, nil)
 	c.shade(d)
 	if len(c.Night) != 2 || c.Night[0] != (span{"0.00%", "25.00%"}) || c.Night[1] != (span{"75.00%", "25.00%"}) {
 		t.Error("night", c.Night)
@@ -176,7 +176,7 @@ func TestSunShadingStandsAtTheSunsTimes(t *testing.T) {
 		t.Error("night under the midnight sun")
 	}
 	var none *daySun
-	c = hourChart("x", [24]int{7: 1})
+	c = hourChart("x", [24]int{7: 1}, nil)
 	c.shade(none)
 	if c.Night != nil || c.Suns != nil {
 		t.Error("shaded with no place")
@@ -230,7 +230,7 @@ func TestAOneDaySummaryHasARibbonForEachSpecies(t *testing.T) {
 	srv := at(f, oklahoma, t, fixtureNow)
 	_, body := get(t, srv, "/summary")
 	want(t, "ribbons", body, "Heard (lower marks)", `aria-label="Northern Cardinal through the day: 1 visit, heard 1 time"`,
-		"<title>10:00 am, seen</title>", "<title>11:00 am, heard</title>", `class="dawnshade"`, `<a href="/summary" class="on">Summary</a>`)
+		"<title>10:00 am, seen</title>", "<title>11:00 am, heard</title>", `class="dawnshade"`, `<a href="/summary" class="on" aria-current="page">`)
 	if n := strings.Count(body, `aria-label="Carolina Wren through the day`); n != 1 {
 		t.Error(n, "strips for the wren")
 	}

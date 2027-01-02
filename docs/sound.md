@@ -67,13 +67,17 @@ listen.
   of windows, and whether it is held. A run is written when it ends (so a bird singing now is not on
   the page yet), and at shutdown. Nothing clears these rows. Each run also
   keeps a short recording (below).
-- **Pages:** Today lists what was heard that day, one line a species, with
-  **Listen**; `/heard?day=` opens each species to its runs, with the picture of
-  the sound, a player, **Raw sound** and **Save**. That page does not reload
+- **Pages:** seen and heard are shown side by side, in two colours (blue for
+  seen, amber for heard). Today has a Heard card, one line a species, with
+  **Listen**, counts times heard next to visits seen, and gives a bird only
+  heard its own species tile, marked Heard only; `/heard?day=` opens each
+  species to its runs, with the picture of the sound, a player, **Raw sound** and **Save**. That page does not reload
   itself, so a sound is not cut off. A visit page says what its camera heard
   from 30 seconds before the visit to 30 seconds after, and links to the day's
-  sounds; a species page says how often and when, and plays the 5 newest; the
-  Feeder list names the species heard with no counted visit. Heard birds make
+  sounds; a species page gives times heard and last heard beside its visits,
+  draws them on its charts, and plays the 5 newest; the Feeder list has a tile
+  for every species heard and a **Heard** filter; a summary gives times heard
+  and a row for each bird only heard. Heard birds make
   nothing to check and join no list of birds seen. A species ruled out at the
   feeder is not listed. Settings and `status.json` say per camera whether it is
   listening, with windows scored and dropped.

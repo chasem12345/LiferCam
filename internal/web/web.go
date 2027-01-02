@@ -137,6 +137,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /check/undo", s.guard(s.checkUndo))
 	mux.HandleFunc("GET /names.js", s.namesJS)
 	mux.HandleFunc("GET /scrub.js", s.scrubJS)
+	mux.HandleFunc("GET /mark.png", s.markFile)
 	mux.HandleFunc("GET /list", s.list)
 	mux.HandleFunc("POST /list/undo", s.guard(s.listUndo))
 	mux.HandleFunc("GET /species", s.species)
@@ -503,10 +504,14 @@ type dayData struct {
 	HereLines                           []string
 	HereNames                           string
 	Species                             []speciesView
+	Tiles                               []tileView   // the species seen, then those only heard
+	SeenN, HeardOnlyN, HeardN           int          // species seen, species only heard, times heard
 	CameraLinks                         []cameraLink // none with one camera
 	Visits, NotBirds                    []visitView
 	Heard                               []heardView
 	HeardLink                           string // the day's sounds, "" when nothing was heard
+	Listening                           bool   // this copy listens, so an empty Heard card is shown
+	ChartTitle                          string
 	Counted, SpeciesN, Unknown, Waiting int
 	Loose                               int
 	LooseLink                           string
@@ -657,7 +662,38 @@ func (s *Server) day(w http.ResponseWriter, r *http.Request) {
 			sp.BackAfter = stats.BackAfter(last, day, s.loc())
 		}
 	}
-	d.Chart = hourChart("Visits by hour on "+d.Day, hours)
+	if d.Heard, err = s.heardOnDay(run.ID, day, next); err != nil {
+		fail(w, err)
+		return
+	}
+	var heardHours [24]int
+	if err := s.heardTimes(run.ID, day, next, func(_ string, at time.Time) { heardHours[at.In(s.loc()).Hour()]++ }); err != nil {
+		fail(w, err)
+		return
+	}
+	for _, sp := range d.Species {
+		t := s.seenTile(sp)
+		t.When = "last seen " + sp.lastT.In(s.loc()).Format(clockFmt)
+		d.Tiles = append(d.Tiles, t)
+	}
+	d.Tiles = s.joinHeard(d.Tiles, d.Heard)
+	for i := range d.Tiles {
+		if d.Tiles[i].HeardOnly {
+			d.HeardOnlyN++
+			d.Tiles[i].When = "last heard " + d.Tiles[i].lastHeard.In(s.loc()).Format(clockFmt)
+		}
+	}
+	for _, h := range d.Heard {
+		d.HeardN += h.N
+	}
+	d.SeenN = len(d.Species)
+	d.SpeciesN = len(d.Tiles)
+	d.Listening = s.Sound != nil
+	d.ChartTitle = "Visits by hour"
+	if d.HeardN > 0 || d.Listening {
+		d.ChartTitle = "Seen and heard by hour"
+	}
+	d.Chart = hourChart(d.ChartTitle+" on "+d.Day, hours, &heardHours)
 	d.Chart.shade(s.sunOn(day))
 	// The day's story is told across the live runs only, as the summary is.
 	if run.ID == "" {
@@ -669,10 +705,6 @@ func (s *Server) day(w http.ResponseWriter, r *http.Request) {
 			fail(w, err)
 			return
 		}
-	}
-	if d.Heard, err = s.heardOnDay(run.ID, day, next); err != nil {
-		fail(w, err)
-		return
 	}
 	// Also when all of them were taken out, so that they can be put back.
 	if runs, err := s.Store.HeardRuns(run.ID, day, next); err != nil {
@@ -1287,25 +1319,39 @@ type ruledOutView struct{ ID, Name, Sci, When string }
 
 type listData struct {
 	Page
-	Q, Sort   string
-	Species   []listTile
-	Shown     int // tiles that match what was asked for
-	Total     int
-	Waiting   int
-	RuledOut  []ruledOutView
-	SortLinks []sortLink
-	HeardOnly []heardOnly // heard, with no visit that counted
-}
-
-type heardOnly struct {
-	heardView
-	Find   string
-	Hidden bool
+	Q, Sort, Show string
+	Species       []tileView
+	Shown         int // tiles that match what was asked for
+	Total         int // species seen
+	HeardOnly     int // species heard and never seen
+	Waiting       int
+	RuledOut      []ruledOutView
+	SortLinks     []sortLink
+	ShowLinks     []sortLink // All, Seen, Heard
 }
 
 type sortLink struct {
 	Text, Link string
 	Current    bool
+}
+
+// The Feeder list's sorts and filters.
+const (
+	showAll   = ""
+	showSeen  = "seen"
+	showHeard = "heard"
+)
+
+// listLink is the Feeder list's address with a sort, a filter and a search.
+func listLink(sortBy, show, q string) string {
+	qv := url.Values{"sort": {sortBy}}
+	if show != showAll {
+		qv.Set("show", show)
+	}
+	if q != "" {
+		qv.Set("q", q)
+	}
+	return "/list?" + qv.Encode()
 }
 
 func (s *Server) list(w http.ResponseWriter, r *http.Request) {
@@ -1331,42 +1377,76 @@ func (s *Server) list(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	q := strings.TrimSpace(r.URL.Query().Get("q"))
-	sortBy := r.URL.Query().Get("sort")
-	d := listData{Page: pg, Q: q, Total: len(all), Waiting: pg.CheckN}
+	sortBy, show := r.URL.Query().Get("sort"), r.URL.Query().Get("show")
+	if show != showSeen && show != showHeard {
+		show = showAll
+	}
+	d := listData{Page: pg, Q: q, Show: show, Total: len(all), Waiting: pg.CheckN}
+	var tiles []tileView
 	for _, sp := range all {
-		sp.Regularity = regularityText(recent.Label(sp.id))
-		sp.First = sp.firstT.In(s.loc()).Format("Mon 2 Jan 2006, 3:04 pm")
-		sp.Last = sp.lastT.In(s.loc()).Format("Mon 2 Jan 2006, 3:04 pm")
-		t := listTile{speciesView: sp, Spark: newSparkline(week.seen[sp.id]), Find: strings.ToLower(sp.Name + " " + sp.Sci)}
+		t := s.seenTile(sp)
+		t.Regularity = regularityText(recent.Label(sp.id))
+		spark := newSparkline(week.seen[sp.id])
+		t.Spark = &spark
+		tiles = append(tiles, t)
+	}
+	heard, err := s.Store.HeardIn("", time.Time{}, time.Time{})
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	if heard, err = s.notRuledOut(heard); err != nil {
+		fail(w, err)
+		return
+	}
+	var heardViews []heardView
+	for _, h := range heard {
+		heardViews = append(heardViews, s.heardView(h, dateFormat))
+	}
+	tiles = s.joinHeard(tiles, heardViews)
+	now := s.now()
+	for _, t := range tiles {
+		if t.HeardOnly {
+			d.HeardOnly++
+		}
+		switch {
+		case show == showSeen && t.Seen == 0, show == showHeard && t.Heard == 0:
+			continue
+		}
+		var when []string
+		if t.Seen > 0 {
+			when = append(when, "seen "+agoText(t.lastSeen, now, s.loc()))
+		}
+		if t.Heard > 0 {
+			when = append(when, "heard "+agoText(t.lastHeard, now, s.loc()))
+		}
+		if t.When = strings.Join(when, " · "); t.When != "" {
+			t.When = "Last " + t.When
+		}
+		t.Note = "" // "up to 6 at once" is for one day
+		t.Find = strings.ToLower(t.Name + " " + t.Sci)
 		if t.Hidden = !strings.Contains(t.Find, strings.ToLower(q)); !t.Hidden {
 			d.Shown++
 		}
 		d.Species = append(d.Species, t)
 	}
 	switch sortBy {
+	case "heard":
+		sort.SliceStable(d.Species, func(i, j int) bool { return d.Species[i].Heard > d.Species[j].Heard })
 	case "newest":
-		sort.SliceStable(d.Species, func(i, j int) bool { return d.Species[i].lastT.After(d.Species[j].lastT) })
+		sort.SliceStable(d.Species, func(i, j int) bool { return d.Species[i].last().After(d.Species[j].last()) })
 	case "az":
 		sort.SliceStable(d.Species, func(i, j int) bool { return d.Species[i].Name < d.Species[j].Name })
 	default:
 		sortBy = "visits"
+		sort.SliceStable(d.Species, func(i, j int) bool { return d.Species[i].Seen > d.Species[j].Seen })
 	}
 	d.Sort = sortBy
-	heard, err := s.heardNotSeen(all, "")
-	if err != nil {
-		fail(w, err)
-		return
+	for _, o := range [][2]string{{"visits", "Most seen"}, {"heard", "Most heard"}, {"newest", "Latest"}, {"az", "A to Z"}} {
+		d.SortLinks = append(d.SortLinks, sortLink{o[1], listLink(o[0], show, q), o[0] == sortBy})
 	}
-	for _, v := range heard {
-		find := strings.ToLower(v.Name + " " + v.Sci)
-		d.HeardOnly = append(d.HeardOnly, heardOnly{v, find, !strings.Contains(find, strings.ToLower(q))})
-	}
-	for _, o := range [][2]string{{"visits", "Most visits"}, {"newest", "Seen last"}, {"az", "A to Z"}} {
-		qv := url.Values{"sort": {o[0]}}
-		if q != "" {
-			qv.Set("q", q)
-		}
-		d.SortLinks = append(d.SortLinks, sortLink{o[1], "/list?" + qv.Encode(), o[0] == sortBy})
+	for _, o := range [][2]string{{showAll, "All"}, {showSeen, "Seen"}, {showHeard, "Heard"}} {
+		d.ShowLinks = append(d.ShowLinks, sortLink{o[1], listLink(sortBy, o[0], q), o[0] == show})
 	}
 	fe, err := s.Store.Feeder()
 	if err != nil {

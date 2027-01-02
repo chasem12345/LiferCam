@@ -173,7 +173,7 @@ func TestPages(t *testing.T) {
 	// The day spans both live runs; named visits wait; nothing counts yet.
 	want(t, "day page", body, "Wed 23 Dec 2026", "Northern Cardinal", "Carolina Wren", "Unknown bird", "2 at once",
 		"waiting for your yes", "here now", "Here now", "5.0 frames a second", "3 to check", "1 not counted",
-		"0 visits", "2 not named", "93% sure")
+		`<span class="num">0</span><span class="lbl">Visits seen</span>`, "2 not named", "93% sure")
 	if strings.Contains(body, "Species today") {
 		t.Errorf("species not yet answered at the feeder must not be listed today:\n%s", body)
 	}
@@ -276,11 +276,11 @@ func TestVisitActions(t *testing.T) {
 		t.Fatalf("after right: %+v", e)
 	}
 	_, day := get(t, f.srv, "/")
-	want(t, "day after right", day, "Species today", "1 visit ", "you said right")
+	want(t, "day after right", day, "Species today", `<span class="pill seen">seen &times; 1</span>`, "you said right")
 	_, body := get(t, f.srv, f.visitPage1)
 	want(t, "visit after right", body, "You said the name is right.", "Clear my mark")
 	_, list := get(t, f.srv, "/list")
-	want(t, "list after right", list, "Northern Cardinal", "1 visit", "Wed 23 Dec 2026, 10:00 am")
+	want(t, "list after right", list, "Northern Cardinal", `<span class="pill seen">seen &times; 1</span>`, "Last seen ")
 
 	// Wrong, one of the guesses.
 	if code, _, _ = post(t, f.srv, "/visit/mark", form("verdict", "renamed", "to", "wren"), nil); code != http.StatusSeeOther {
@@ -389,7 +389,7 @@ func TestCheckActions(t *testing.T) {
 	want(t, "list", body, "Northern Cardinal", "Painted Bunting", "Blue Jay", "Ruled out", "Carolina Wren", "Undo")
 	// Find box.
 	_, body = get(t, f.srv, "/list?q=bunt")
-	if !strings.Contains(body, `data-find="painted bunting sci painted bunting"><a`) || !strings.Contains(body, `data-find="blue jay sci blue jay" hidden><a`) {
+	if !strings.Contains(body, `data-find="painted bunting sci painted bunting">`) || !strings.Contains(body, `data-find="blue jay sci blue jay" hidden>`) {
 		t.Errorf("find box did not filter:\n%s", body)
 	}
 	// Undo of a ruled-out species.

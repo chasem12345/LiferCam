@@ -46,7 +46,7 @@ func TestTheDaysSoundsOpenToEachRun(t *testing.T) {
 	n := strconv.FormatInt(a.ID, 10)
 
 	_, body := get(t, f.srv, "/")
-	want(t, "day page", body, "2 times · last at 10:02 am", `href="/heard?day=2026-12-23&amp;id=jay#s-jay">Listen</a>`, "The sounds of this day")
+	want(t, "day page", body, `&times; 2</span><span class="dim">last at 10:02 am`, `href="/heard?day=2026-12-23&amp;id=jay#s-jay">Listen</a>`, "The sounds of this day")
 	if strings.Contains(body, "<audio") {
 		t.Error("the day page, which reloads itself, holds players")
 	}

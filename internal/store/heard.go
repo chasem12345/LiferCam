@@ -122,6 +122,28 @@ func (s *Store) LastHeard() (last time.Time, ok bool, err error) {
 	return fromMS(a.Int64), true, nil
 }
 
+// EachHeard calls fn with the species and the start of every run of sound of a
+// live run that started in [from, to): the runs HeardIn counts. A zero from or
+// to leaves that side open. fn must not use the store.
+func (s *Store) EachHeard(from, to time.Time, fn func(species string, start time.Time)) error {
+	// The + keeps SQLite on the index by time, as in summary.go.
+	where, args := visitScope("+v.run", "", from, to)
+	rows, err := s.db.Query(`SELECT v.species, v.start_ms FROM heard v WHERE v.not_bird_ms=0 AND v.held=0 AND `+where, args...)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id string
+		var at int64
+		if err := rows.Scan(&id, &at); err != nil {
+			return err
+		}
+		fn(id, fromMS(at))
+	}
+	return rows.Err()
+}
+
 // HeardStarts calls fn with the start of each run of sound a species was heard
 // in, in the live runs: the runs HeardOf counts.
 func (s *Store) HeardStarts(species string, fn func(time.Time)) error {
