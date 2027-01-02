@@ -102,7 +102,7 @@ func TestTheListAndSpeciesPageSayHowRegular(t *testing.T) {
 	_, list = get(t, srv, "/list")
 	want(t, "list", list, `<span class="pill seen">seen &times; 7</span><span class="tag">Daily</span>`, `href="/species?id=card"`)
 	_, body := get(t, srv, "/species?id=card")
-	want(t, "species page", body, `<span class="tag good">Daily</span>`, "seen on 7 of the 7 days", `<dd class="seen">7</dd><dt>Visits</dt>`)
+	want(t, "species page", body, `<span class="tag good">Daily</span>`, "seen or heard on 7 of the 7 days", `<dd class="seen">7</dd><dt>Visits</dt>`)
 }
 
 func TestTodayShowsAChartAndWhoIsBack(t *testing.T) {

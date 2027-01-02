@@ -89,10 +89,13 @@ func Rarest(st *store.Store, species []string, day time.Time, loc *time.Location
 	y, m, d := day.In(loc).Date()
 	from, to := windowStart(day), time.Date(y, m, d+1, 0, 0, 0, 0, loc)
 	recent := NewRecent(day, loc)
-	if err := st.EachStart("", from, to, recent.Watched); err != nil {
+	if err := watchedDays(st, from, to, recent.Watched); err != nil {
 		return Visitor{}, false, err
 	}
 	if err := st.EachCounted("", "", from, to, func(c store.Counted) { recent.Seen(c.Species, c.Start) }); err != nil {
+		return Visitor{}, false, err
+	}
+	if err := st.EachHeard(from, to, func(c store.Counted) { recent.Seen(c.Species, c.Start) }); err != nil {
 		return Visitor{}, false, err
 	}
 	for _, id := range species {

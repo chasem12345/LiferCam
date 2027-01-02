@@ -129,6 +129,11 @@ CREATE TABLE IF NOT EXISTS heard (
 CREATE INDEX IF NOT EXISTS heard_time ON heard (start_ms);
 CREATE INDEX IF NOT EXISTS heard_camera ON heard (camera, start_ms);
 CREATE INDEX IF NOT EXISTS heard_species ON heard (species, start_ms);
+-- One-time steps of an update that have been done, by name (AnswerHeardOnce).
+CREATE TABLE IF NOT EXISTS once (
+  name TEXT PRIMARY KEY,
+  at_ms INTEGER NOT NULL
+);
 -- What each answer on the Check page changed, so it can be undone (changes.go).
 CREATE TABLE IF NOT EXISTS changes (
   id INTEGER PRIMARY KEY AUTOINCREMENT,

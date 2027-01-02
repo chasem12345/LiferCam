@@ -67,20 +67,36 @@ listen.
   of windows, and whether it is held. A run is written when it ends (so a bird singing now is not on
   the page yet), and at shutdown. Nothing clears these rows. Each run also
   keeps a short recording (below).
+- **A detection:** each run of a live run is one detection of a bird heard,
+  as a visit is one of a bird seen. A held run (the rare-bird rule), a run
+  taken out (Not this bird), a replay's run and a species answered Never are
+  not detections.
+- **Counting:** a species heard waits for your yes on the Check page, as a
+  species first seen does. Until then its detections are shown (in the day's
+  feed, on its tile marked "Waiting for your yes", on its species page) but
+  count nowhere. After the yes they count everywhere visits count: the day's
+  detections, species and heard numbers, the Feeder list, summaries (times
+  heard, species, new species first heard, rows), how regular a species is and
+  "back after N days" (a day counts when it was seen or heard). The first start
+  of this version answered yes once for every species already heard, so an
+  update does not fill the Check page.
 - **Pages:** seen and heard are shown side by side, in two colours (blue for
   seen, amber for heard). Today has a Heard card, one line a species, with
-  **Listen**, counts times heard next to visits seen, and gives a bird only
-  heard its own species tile, marked Heard only; `/heard?day=` opens each
-  species to its runs, with the picture of the sound, a player, **Raw sound** and **Save**. That page does not reload
-  itself, so a sound is not cut off. A visit page says what its camera heard
-  from 30 seconds before the visit to 30 seconds after, and links to the day's
-  sounds; a species page gives times heard and last heard beside its visits,
-  draws them on its charts, and plays the 5 newest; the Feeder list has a tile
-  for every species heard and a **Heard** filter; a summary gives times heard
-  and a row for each bird only heard. Heard birds make
-  nothing to check and join no list of birds seen. A species ruled out at the
-  feeder is not listed. Settings and `status.json` say per camera whether it is
-  listening, with windows scored and dropped.
+  **Listen**, and counts detections, species seen or heard, seen and heard. Its
+  feed puts every visit and every bird heard in one list, newest first, each
+  sound a card with its picture, a player, **Save**, **Not this bird** and
+  **Never name this here**; **All**, **Seen** and **Heard** narrow it. While
+  the feed has a sound, the page reloads itself only when none is playing.
+  `/heard?day=` opens each species to its runs, with the picture of the sound,
+  a player, **Raw sound** and **Save**; that page does not reload itself. A
+  visit page says what its camera heard from 30 seconds before the visit to 30
+  seconds after, and links to the day's sounds; a species page gives times
+  heard and last heard beside its visits, draws them on its charts, and plays
+  the 5 newest; the Feeder list has a tile for every species answered yes,
+  seen or heard, and a **Heard** filter. The Check page shows a species heard
+  with its best sounds: Yes counts them, No takes them all out (with Never if
+  ticked), and either can be undone. Settings and `status.json` say per camera
+  whether it is listening, with windows scored and dropped.
 - **A wrong one:** **Not this bird** takes one run out of every list and number.
   The row and recording stay, marked (`heard.not_bird_ms`); Undo on the line
   at the top, or **Put back** at the foot of the day's page, restores it.

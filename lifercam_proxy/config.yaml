@@ -5,7 +5,7 @@
 # Home Assistant rebuilds the app only when "version" changes. Raise it with
 # every change in this folder, the blueprint included.
 name: "LiferCam Proxy"
-version: "1.1.0"
+version: "1.1.1"
 slug: "lifercam_proxy"
 description: "Shows a LiferCam that runs on another machine in the sidebar, and installs its alert blueprint."
 url: "https://github.com/chasem12345/LiferCam"

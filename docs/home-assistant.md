@@ -38,13 +38,13 @@ is no way to skip that check.
 | `sensor.lifercam_last_bird` | The common name of the newest named visit. Attributes: `species_id`, `scientific_name`, `camera`, `when`, `seconds`, `on_list`, and `visit_url` and `picture_url` when the page's address is set. |
 | `image.lifercam_last_bird_picture` | The best picture of that visit. |
 | `event.lifercam_bird_visit` | Fires when a named visit ends. `event_type` is `visit`, `new_species` (not yet on the feeder list), `back` (the first visit after 7 days or more away, with `away_days`) or `test` (the test alert button). Same attributes as Last bird, and `earlier` (see below). |
-| `event.lifercam_bird_heard` | Fires when a stretch of a bird's sound has ended: at most once in 10 minutes for a species on one camera. `event_type` is `heard`, `first_heard` (the first time ever at this box) or `heard_back` (after 7 days or more without it). Attributes: `species_id`, `common_name`, `scientific_name`, `camera`, `when`, `sure` (0 to 1), `on_list` (also seen) and `earlier`. |
+| `event.lifercam_bird_heard` | Fires when a stretch of a bird's sound has ended: at most once in 10 minutes for a species on one camera. `event_type` is `heard`, `first_heard` (the first time ever at this box), `heard_back` (after 7 days or more without it) or `new_species` (not yet on the feeder list: it waits for your yes on Check). Attributes: `species_id`, `common_name`, `scientific_name`, `camera`, `when`, `sure` (0 to 1), `on_list` (answered yes, or seen and counted) and `earlier`. |
 | `sensor.lifercam_last_heard` | The common name of the newest bird heard. Attributes: `species_id`, `scientific_name`, `camera`, `when`, `sure`, `on_list`. |
 | `sensor.lifercam_species_heard_today` | Species heard today. |
 | `sensor.lifercam_visits_today` | Counted visits today. |
 | `sensor.lifercam_species_today` | Species counted today. |
 | `sensor.lifercam_species_on_the_list` | Species on the feeder list. |
-| `sensor.lifercam_<species>` | One for each species on the feeder list: its counted visits today. Attributes: `common_name`, `scientific_name`, `first_seen`, `last_seen`, `visits_7d`, `visits_30d`, `days_30d`, `regularity`, and `heard_7d`, `heard_30d` (stretches of sound), `last_heard`. |
+| `sensor.lifercam_<species>` | One for each species on the feeder list: its counted visits today. Attributes: `common_name`, `scientific_name`, `first_seen`, `last_seen`, `visits_7d`, `visits_30d`, `days_30d`, `regularity`, and `heard_today`, `heard_7d`, `heard_30d` (stretches of sound), `last_heard`. |
 | `binary_sensor.lifercam_<camera>_camera` | On while that camera is being watched. |
 
 The numbers are the ones the LiferCam page shows. A visit counts when its
@@ -54,11 +54,17 @@ leaves the list.
 
 A species you have not said yes to fires `new_species` at its first visit, and
 at most once a day after that until you answer on the Check page. Its other
-visits fire `visit` with `on_list` false.
+visits fire `visit` with `on_list` false. A species first heard waits for your
+yes in the same way: Bird heard fires `new_species` for it, at most once a day
+and shared with its visits, so a species seen and heard the same day is new
+once.
 
 Birds are heard only while LiferCam listens (see [sound.md](sound.md)). A
-heard bird joins no list: one that was never seen has no species sensor. A
-species you ruled out at the feeder is left out.
+species heard joins the feeder list once you say yes to it on Check, but a
+species sensor is made only for a species that has been seen; `heard_today` on
+a species sensor is its stretches of sound today. Species heard today counts
+every species heard, waiting or not. A species you ruled out at the feeder is
+left out.
 
 Last bird, Last heard and both events also have `path`: the page of LiferCam
 an alert about it opens, such as `/heard`, or `/check` for a `new_species`
@@ -79,7 +85,8 @@ needs Home Assistant 2026.7 or newer.
 
 The messages read like this: "Northern Cardinal at the feeder", "New at your
 feeder: Pine Siskin", "Back at your feeder: Pine Siskin", "Heard: Carolina
-Wren", "Heard for the first time: Carolina Wren", "Heard again: Carolina Wren".
+Wren", "Heard for the first time: Carolina Wren", "Heard again: Carolina Wren",
+"Heard, new at your feeder: Carolina Wren".
 
 ### Putting it into Home Assistant
 

@@ -147,17 +147,22 @@ on, or afterwards with `-serve-only`). Open `http://localhost:8090` in a
 browser on the same computer; from Windows this reaches the program in WSL.
 
 - **Today** (`/`): one day across every live run of that day, so a restart does
-  not split it. Big numbers for visits seen, times heard, species and visits
-  waiting for your yes; a Heard card with **Listen** for each species; a tile
-  for each species with its best picture and how often it was seen and heard
-  (a bird only heard gets a tile too, marked Heard only); then every visit,
-  newest first, with the day's highlights and dawn chorus and the hour chart
-  (seen and heard in two colours, the sun shaded). `?day=2026-12-25` shows an
+  not split it. Big numbers for detections (visits and sounds heard that
+  count), species (seen or heard), seen, heard and what is waiting for your
+  yes; a Heard card with **Listen** for each species; a tile for each species
+  with its best picture and how often it was seen and heard (species waiting
+  for your yes come last, marked so); then the day's feed, newest first: every
+  visit and every bird heard, each sound a card of its own with its picture,
+  a player, Save, Not this bird and Never. **All**, **Seen** and **Heard**
+  narrow the feed (`?show=seen`, `?show=heard`). Then the day's highlights,
+  dawn chorus and the hour chart (seen and heard in two colours, the sun
+  shaded). While the feed has a sound to play, the page reloads itself only
+  when no sound is playing. `?day=2026-12-25` shows an
   earlier day, `?run=` one run or
   replay. A live run adds a status line. The list can be narrowed to one
   species or area. With more than one camera, buttons (**All cameras** and one
-  each) narrow the species, counts, chart and visits to one camera
-  (`?camera=`); what was heard and the "not counted" line stay for all.
+  each) narrow the species, counts, chart, visits and sounds to one camera
+  (`?camera=`); the Heard card and the "not counted" line stay for all.
 - **Several visits at once:** **Select** on Today, tick visits (or **Select all
   shown**), then Right, Not a bird, It was..., Clear my marks, Keep for good,
   Stop keeping or Delete. All but Delete can be undone from the line at the top.
@@ -183,8 +188,12 @@ browser on the same computer; from Windows this reaches the program in WSL.
   good must be un-kept first, and one a running camera has not finished cannot
   be deleted yet. A species' yes on Check stays.
 - **Check** (`/check`): one card per species that is waiting for a yes: a
-  species new to this feeder, or one never recorded in the state. Yes makes its
-  visits count; "No, it was..." renames them, with "Never name this here".
+  species new to this feeder, first seen or first heard, or one never recorded
+  in the state. A species heard shows its best sounds to play, with their
+  pictures. Yes makes its visits and sounds count; "No, it was..." renames the
+  visits, with "Never name this here". For a species only heard, "No" takes out
+  all its sounds (Not this bird), with Never too if ticked. Each answer can be
+  undone from the line at the top.
 - **Label** (`/label`, linked from Check and the foot of each page): one
   sighting at a time from a sample of live visits you have not marked, half
   whose name was unsure (under 90%, or none) and half the rest, to build an
@@ -194,10 +203,10 @@ browser on the same computer; from Windows this reaches the program in WSL.
   for a person) changes no name and no count. Skip and Undo are there too.
   `go run ./cmd/lclabels -out labels.tsv` writes every label, from this page or
   any other, with its pictures' paths; it only reads the database.
-- **Feeder list** (`/list`): a tile for every species said yes to, and every
-  species heard (marked Heard only when it has no counted visit), with its
-  picture, how often it was seen and heard, when it was last seen and heard, how
-  regular it is and its last seven days as a small line. **All**, **Seen** and
+- **Feeder list** (`/list`): a tile for every species said yes to, seen,
+  heard or both, with its picture, how often it was seen and heard, when it was
+  last seen and heard, how regular it is (a day counts when it was seen or
+  heard) and its last seven days as a small line. **All**, **Seen** and
   **Heard** narrow it; it sorts by most seen, most heard, latest or name. Typing
   in the find box narrows it too.
 - **Kept** (`/kept`, linked from the Feeder list and a kept visit): each
@@ -210,7 +219,12 @@ browser on the same computer; from Windows this reaches the program in WSL.
   `/loose` (sightings too short or too weak to be a visit).
 
 A named visit counts only when its species has a yes on Check or the visit was
-marked by hand. Marks live in the same database (`marks`, `feeder`); a write is
+marked by hand. A bird heard counts the same way: each run of sound of a live
+run is one detection, and it counts once its species has a yes. Sounds held
+back by the rare-bird rule, sounds taken out (Not this bird) and species
+answered Never count nowhere. The first start of this version answers yes, once,
+for every species already heard with no answer, so an update does not fill
+Check; it logs how many. Marks live in the same database (`marks`, `feeder`); a write is
 only taken from the page itself (same-host check).
 
 To look at an earlier replay, point `-data` at its folder:

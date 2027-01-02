@@ -24,20 +24,26 @@ const (
 // Where is a place the sun is worked out for, in degrees north and east.
 type Where struct{ Lat, Lon float64 }
 
-// Totals are the headline numbers of some days.
+// Totals are the headline numbers of some days. A detection heard counts as a
+// visit does: when its species is answered yes (store, heard.go).
 type Totals struct {
 	Visits  int // counted visits
-	Species int // species with a counted visit
-	Watched int // days with a visit of any kind
+	Heard   int // counted detections heard
+	Species int // species with a counted visit or detection heard
+	Watched int // days with a visit or a detection heard of any kind
 }
+
+// Detections are the counted visits and detections heard together.
+func (t Totals) Detections() int { return t.Visits + t.Heard }
 
 // Arrival is a species and a day.
 type Arrival struct {
 	Species string
 	Day     time.Time
+	Heard   bool // heard on that day before it was first seen, or not seen
 }
 
-// Return is a species seen again after Away days.
+// Return is a species seen or heard again after Away days.
 type Return struct {
 	Arrival
 	Away int
@@ -59,8 +65,9 @@ func After(at, event time.Time) time.Duration { return at.Truncate(time.Minute).
 // SpeciesDays is one species over the days asked about.
 type SpeciesDays struct {
 	Species      string
-	Visits, Days int
-	First, Last  time.Time // the first start and the latest end
+	Visits, Days int       // Days: seen or heard
+	Heard        int       // counted detections heard
+	First, Last  time.Time // the first start and the latest end, seen or heard
 }
 
 // Dawn is one species around sunrise.
@@ -80,20 +87,24 @@ type Summary struct {
 	Days     int       // calendar days, both included
 
 	Totals
-	Waiting int // named visits still waiting for the owner's yes
+	Waiting      int // named visits still waiting for the owner's yes
+	HeardWaiting int // detections heard still waiting for the owner's yes
 	// Before is the same number of days just before; nil when nothing at all
 	// was recorded then.
 	Before *Totals
 
-	New   []Arrival // species counted for the first time ever, by day
-	Table []SpeciesDays
-	Hours [24]int // counted visits by the hour they started
-	Daily []Count // counted visits, one for every day, oldest first
+	New        []Arrival // species counted for the first time ever, seen or heard, by day
+	Table      []SpeciesDays
+	Hours      [24]int // counted visits by the hour they started
+	Daily      []Count // counted visits, one for every day, oldest first
+	HeardHours [24]int // counted detections heard by the hour they started
+	HeardDaily []Count // counted detections heard, one for every day, as Daily
 
 	// Highlights. Busiest is the day with the most visits, set only when two or
 	// more days have visits. Most are the species with the most visits. Back are
-	// those seen again after BackAfterDays or more, longest gap first. Once are
-	// those seen on one day only, set only when three or more days have visits.
+	// those seen or heard again after BackAfterDays or more, longest gap first.
+	// Once are those seen or heard on one day only, set only when three or more
+	// days have visits.
 	Busiest  Count
 	Most     []string
 	MostN    int
@@ -123,9 +134,19 @@ func (w Where) SunOn(t time.Time, loc *time.Location) sun.Day {
 }
 
 type tallyDays struct {
-	visits      int
-	days        []bool
-	first, last time.Time
+	visits, heard int
+	days          []bool // seen or heard
+	seenDays      []bool
+	first, last   time.Time
+}
+
+func (t *tallyDays) span(a, b time.Time) {
+	if t.first.IsZero() || a.Before(t.first) {
+		t.first = a
+	}
+	if b.After(t.last) {
+		t.last = b
+	}
 }
 
 type edge struct {
@@ -156,27 +177,41 @@ func LoadSummary(st *store.Store, from, to, now time.Time, loc *time.Location, w
 		starts[i] = time.Date(y, m, d+i, 0, 0, 0, 0, loc)
 	}
 	start, end := starts[0], starts[n]
-	s := Summary{From: start, To: starts[n-1], Days: n, Daily: make([]Count, n)}
+	s := Summary{From: start, To: starts[n-1], Days: n, Daily: make([]Count, n), HeardDaily: make([]Count, n)}
 	for i := range s.Daily {
 		s.Daily[i].Start = starts[i]
+		s.HeardDaily[i].Start = starts[i]
 	}
+	dayOf := func(at time.Time) int { return sort.Search(n, func(i int) bool { return starts[i+1].After(at) }) }
 
 	// The days asked about, the history before them and the days just before are
-	// three readings that need nothing from each other, so they are made side by
-	// side; a year is then done in the time of the longest.
+	// readings that need nothing from each other, so they are made side by side;
+	// a year is then done in the time of the longest.
 	species := map[string]*tallyDays{}
+	tally := func(id string) *tallyDays {
+		t := species[id]
+		if t == nil {
+			t = &tallyDays{days: make([]bool, n), seenDays: make([]bool, n)}
+			species[id] = t
+		}
+		return t
+	}
+	var mu sync.Mutex // the two readings of these days share species and watched
 	watched := make([]bool, n)
 	firsts, lasts := make([]edge, n), make([]edge, n)
 	prevStart := time.Date(y, m, d-n, 0, 0, 0, 0, loc)
-	var history, previous map[string]store.Span
+	var history, previous, heardHistory, heardPrevious map[string]store.Span
 	prevWatched := map[time.Time]bool{}
+	var prevMu sync.Mutex
 	err := together(
 		func() error {
 			return st.EachVisitIn(start, end, func(v store.Counted, counted bool) {
-				i := sort.Search(n, func(i int) bool { return starts[i+1].After(v.Start) })
+				i := dayOf(v.Start)
 				if i >= n {
 					return
 				}
+				mu.Lock()
+				defer mu.Unlock()
 				watched[i] = true
 				if !counted {
 					if v.Species != "" {
@@ -184,19 +219,10 @@ func LoadSummary(st *store.Store, from, to, now time.Time, loc *time.Location, w
 					}
 					return
 				}
-				t := species[v.Species]
-				if t == nil {
-					t = &tallyDays{days: make([]bool, n), first: v.Start, last: v.End}
-					species[v.Species] = t
-				}
+				t := tally(v.Species)
 				t.visits++
-				t.days[i] = true
-				if v.Start.Before(t.first) {
-					t.first = v.Start
-				}
-				if v.End.After(t.last) {
-					t.last = v.End
-				}
+				t.days[i], t.seenDays[i] = true, true
+				t.span(v.Start, v.End)
 				s.Visits++
 				s.Daily[i].Visits++
 				s.Hours[v.Start.In(loc).Hour()]++
@@ -209,12 +235,60 @@ func LoadSummary(st *store.Store, from, to, now time.Time, loc *time.Location, w
 				}
 			})
 		},
+		func() error {
+			err := st.EachHeardStart(start, end, func(at time.Time) {
+				if i := dayOf(at); i < n {
+					mu.Lock()
+					watched[i] = true
+					mu.Unlock()
+				}
+			})
+			if err != nil {
+				return err
+			}
+			heard, err := st.HeardIn("", start, end)
+			if err != nil {
+				return err
+			}
+			for _, h := range heard {
+				if !h.Counted {
+					s.HeardWaiting += h.Times
+				}
+			}
+			return st.EachHeard(start, end, func(h store.Counted) {
+				i := dayOf(h.Start)
+				if i >= n {
+					return
+				}
+				mu.Lock()
+				defer mu.Unlock()
+				t := tally(h.Species)
+				t.heard++
+				t.days[i] = true
+				t.span(h.Start, h.End)
+				s.Heard++
+				s.HeardDaily[i].Visits++
+				s.HeardHours[h.Start.In(loc).Hour()]++
+			})
+		},
 		func() (err error) {
 			history, previous, err = st.CountedSpans(prevStart, start)
 			return err
 		},
+		func() (err error) {
+			heardHistory, heardPrevious, err = st.HeardSpans(prevStart, start)
+			return err
+		},
 		func() error {
-			return st.EachWatched(prevStart, start, func(at time.Time) { prevWatched[date(at, loc)] = true })
+			mark := func(at time.Time) {
+				prevMu.Lock()
+				prevWatched[date(at, loc)] = true
+				prevMu.Unlock()
+			}
+			if err := st.EachWatched(prevStart, start, mark); err != nil {
+				return err
+			}
+			return st.EachHeardStart(prevStart, start, mark)
 		},
 	)
 	if err != nil {
@@ -226,12 +300,19 @@ func LoadSummary(st *store.Store, from, to, now time.Time, loc *time.Location, w
 			s.Watched++
 		}
 	}
-	s.species(species, history, starts, loc)
+	s.species(species, history, heardHistory, starts, loc)
 	if len(prevWatched) > 0 {
-		s.Before = &Totals{Species: len(previous), Watched: len(prevWatched)}
-		for _, sp := range previous {
+		s.Before = &Totals{Watched: len(prevWatched)}
+		both := map[string]bool{}
+		for id, sp := range previous {
 			s.Before.Visits += sp.Visits
+			both[id] = true
 		}
+		for id, sp := range heardPrevious {
+			s.Before.Heard += sp.Visits
+			both[id] = true
+		}
+		s.Before.Species = len(both)
 	}
 
 	withVisits := 0
@@ -286,36 +367,42 @@ func LoadSummary(st *store.Store, from, to, now time.Time, loc *time.Location, w
 	return s, nil
 }
 
-// species fills what is said species by species.
-func (s *Summary) species(species map[string]*tallyDays, history map[string]store.Span, starts []time.Time, loc *time.Location) {
+// species fills what is said species by species. history and heardHistory
+// are what counted before the first day, seen and heard.
+func (s *Summary) species(species map[string]*tallyDays, history, heardHistory map[string]store.Span, starts []time.Time, loc *time.Location) {
 	for id, t := range species {
-		row := SpeciesDays{Species: id, Visits: t.visits, First: t.first, Last: t.last}
-		seen := history[id].Last // zero when it was never counted before
+		row := SpeciesDays{Species: id, Visits: t.visits, Heard: t.heard, First: t.first, Last: t.last}
+		// When it last came before: zero when it never counted before.
+		came := history[id].Last
+		if h := heardHistory[id].Last; h.After(came) {
+			came = h
+		}
 		var back Return
 		var arrived time.Time
+		arrivedHeard := false
 		for i, here := range t.days {
 			if !here {
 				continue
 			}
 			row.Days++
 			if arrived.IsZero() {
-				arrived = starts[i]
+				arrived, arrivedHeard = starts[i], !t.seenDays[i]
 			}
-			if away := BackAfter(seen, starts[i], loc); away > back.Away {
-				back = Return{Arrival{id, starts[i]}, away}
+			if away := BackAfter(came, starts[i], loc); away > back.Away {
+				back = Return{Arrival{id, starts[i], !t.seenDays[i]}, away}
 			}
-			seen = starts[i]
+			came = starts[i]
 		}
 		s.Table = append(s.Table, row)
-		if history[id].Visits == 0 {
-			s.New = append(s.New, Arrival{id, arrived})
+		if history[id].Visits == 0 && heardHistory[id].Visits == 0 {
+			s.New = append(s.New, Arrival{id, arrived, arrivedHeard})
 		}
 		if back.Away > 0 {
 			s.Back = append(s.Back, back)
 		}
 	}
 	slices.SortFunc(s.Table, func(a, b SpeciesDays) int {
-		return cmp.Or(cmp.Compare(b.Visits, a.Visits), cmp.Compare(a.Species, b.Species))
+		return cmp.Or(cmp.Compare(b.Visits, a.Visits), cmp.Compare(b.Heard, a.Heard), cmp.Compare(a.Species, b.Species))
 	})
 	slices.SortFunc(s.New, func(a, b Arrival) int {
 		return cmp.Or(a.Day.Compare(b.Day), cmp.Compare(a.Species, b.Species))
@@ -324,7 +411,7 @@ func (s *Summary) species(species map[string]*tallyDays, history map[string]stor
 		return cmp.Or(cmp.Compare(b.Away, a.Away), cmp.Compare(a.Species, b.Species))
 	})
 	for _, r := range s.Table {
-		if r.Visits < s.Table[0].Visits {
+		if r.Visits == 0 || r.Visits < s.Table[0].Visits {
 			break
 		}
 		s.Most, s.MostN = append(s.Most, r.Species), r.Visits

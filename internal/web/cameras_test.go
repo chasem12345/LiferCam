@@ -44,13 +44,13 @@ func TestTheCameraButtonsNarrowTheWholeDay(t *testing.T) {
 	_, body := get(t, f.srv, "/?day=2026-12-23")
 	want(t, "all", body, `class="btn on" href="/?day=2026-12-23" aria-current="true">All cameras</a>`,
 		`href="/?camera=feeder&amp;day=2026-12-23">feeder</a>`, `href="/?camera=pond&amp;day=2026-12-23">pond</a>`,
-		`<span class="num">2</span><span class="lbl">Visits seen</span>`, `<span class="num">2</span><span class="lbl">Species</span>`, "Blue Jay", "Northern Cardinal")
+		`<span class="num">2</span><span class="lbl">Seen</span>`, `<span class="num">2</span><span class="lbl">Species</span>`, "Blue Jay", "Northern Cardinal")
 	if strings.Contains(body, `name="camera"`) {
 		t.Error("the camera is still chosen from a list too")
 	}
 
 	_, body = get(t, f.srv, "/?day=2026-12-23&camera=pond")
-	want(t, "pond", body, `<span class="num">1</span><span class="lbl">Visits seen</span>`, `<span class="num">1</span><span class="lbl">Species</span>`, "0 not named", "Blue Jay",
+	want(t, "pond", body, `<span class="num">1</span><span class="lbl">Seen</span>`, `<span class="num">1</span><span class="lbl">Species</span>`, "0 not named", "Blue Jay",
 		`href="/?camera=pond&amp;day=2026-12-22"`, `href="/?camera=pond&amp;day=2026-12-24"`,
 		`camera=pond&amp;day=2026-12-23&amp;select=1`)
 	if strings.Contains(body, "Northern Cardinal") || strings.Contains(body, "Showing ") {

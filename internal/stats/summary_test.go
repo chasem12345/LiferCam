@@ -226,7 +226,7 @@ func TestNewSpeciesReturnsAndSingleDaysAreFound(t *testing.T) {
 func TestTheDawnChorusAndTheVisitsAreSetAgainstSunrise(t *testing.T) {
 	loc := chicago(t)
 	m := newMade(t)
-	m.yes("card")
+	m.yes("card", "robin", "wren", "owl", "crow")
 	where := &Where{36.154, -95.99}
 	day := func(d int) time.Time { return time.Date(2026, 12, d, 0, 0, 0, 0, loc) }
 	now := day(24).Add(20 * time.Hour)
@@ -253,8 +253,10 @@ func TestTheDawnChorusAndTheVisitsAreSetAgainstSunrise(t *testing.T) {
 	if !s.Listened || s.Mornings != 3 || !slices.Equal(s.Dawn, want) {
 		t.Errorf("dawn %v %d %+v", s.Listened, s.Mornings, s.Dawn)
 	}
-	if s.Visits != 2 || s.Species != 1 {
-		t.Errorf("a heard bird was counted as a visit: %d %d", s.Visits, s.Species)
+	// What was heard counts beside the visits, not as visits; the bird ruled
+	// out counts nowhere.
+	if s.Visits != 2 || s.Heard != 9 || s.Species != 5 || s.Detections() != 11 {
+		t.Errorf("visits %d, heard %d, species %d", s.Visits, s.Heard, s.Species)
 	}
 	if s.Earliest == nil || s.Earliest.Offset != -5*time.Minute || s.Latest == nil || s.Latest.Offset != 3*time.Minute {
 		t.Errorf("against the sun: %+v %+v", s.Earliest, s.Latest)
@@ -293,5 +295,99 @@ func TestDailyCountsAddUpToWeeksAndMonths(t *testing.T) {
 	// 1 January 2026 is a Thursday.
 	if len(w) != 7 || w[0].Visits != 4 || w[1].Visits != 7 || w[1].Start.Day() != 5 || len(mo) != 2 || mo[0].Visits != 31 || mo[1].Visits != 9 {
 		t.Errorf("%v\n%v", w, mo)
+	}
+}
+
+func TestWhatWasHeardCountsInASummaryOnceItsSpeciesIsAnsweredYes(t *testing.T) {
+	m := newMade(t)
+	at := func(d, h int) time.Time { return time.Date(2026, 12, d, h, 0, 0, 0, time.UTC) }
+	m.yes("jay", "wren", "card", "tit")
+	if err := m.st.SetFeeder("crow", store.AnswerNever); err != nil {
+		t.Fatal(err)
+	}
+	m.hear("jay", at(1, 9)) // heard long before: not new
+	m.hear("jay", at(6, 9)) // in the days just before
+	m.visit("live1", "card", at(1, 9))
+	m.hear("card", at(12, 9)) // back after 11 days, heard
+	m.hear("wren", at(11, 8)) // new, first heard
+	m.visit("live1", "tit", at(11, 10))
+	m.hear("tit", at(11, 9))  // new: heard an hour before it was seen
+	m.hear("owl", at(12, 7))  // no answer: waits, counts nowhere
+	m.hear("crow", at(12, 7)) // ruled out
+	s := m.summary(at(10, 0), at(14, 0), at(14, 20), nil)
+	if s.Visits != 1 || s.Heard != 3 || s.Species != 3 || s.HeardWaiting != 1 || s.Waiting != 0 || s.Watched != 2 {
+		t.Errorf("visits %d heard %d species %d heard waiting %d watched %d", s.Visits, s.Heard, s.Species, s.HeardWaiting, s.Watched)
+	}
+	if len(s.New) != 2 || s.New[0] != (Arrival{"tit", at(11, 0), false}) || s.New[1] != (Arrival{"wren", at(11, 0), true}) {
+		t.Errorf("new: %+v", s.New)
+	}
+	if len(s.Back) != 1 || s.Back[0].Species != "card" || s.Back[0].Away != 11 || !s.Back[0].Heard {
+		t.Errorf("back: %+v", s.Back)
+	}
+	var tit, owl SpeciesDays
+	for _, r := range s.Table {
+		switch r.Species {
+		case "tit":
+			tit = r
+		case "owl":
+			owl = r
+		}
+	}
+	if tit.Visits != 1 || tit.Heard != 1 || tit.Days != 1 || !tit.First.Equal(at(11, 9)) || owl.Species != "" {
+		t.Errorf("rows: %+v", s.Table)
+	}
+	if s.HeardHours[9] != 2 || s.HeardDaily[1].Visits != 2 || s.HeardDaily[2].Visits != 1 || !slices.Equal(s.Most, []string{"tit"}) {
+		t.Errorf("hours %v daily %v most %v", s.HeardHours, s.HeardDaily, s.Most)
+	}
+	if s.Before == nil || *s.Before != (Totals{Heard: 1, Species: 1, Watched: 1}) {
+		t.Errorf("before: %+v", s.Before)
+	}
+	// Once it is answered yes, the owl counts as any other: first heard.
+	m.yes("owl")
+	if s := m.summary(at(10, 0), at(14, 0), at(14, 20), nil); s.Heard != 4 || s.HeardWaiting != 0 || len(s.New) != 3 {
+		t.Errorf("after the yes: heard %d, waiting %d, new %+v", s.Heard, s.HeardWaiting, s.New)
+	}
+}
+
+func TestTheDaysHeardCountForHowRegularAndForBack(t *testing.T) {
+	m := newMade(t)
+	at := func(d, h int) time.Time { return time.Date(2026, 12, d, h, 0, 0, 0, time.UTC) }
+	now := at(30, 12)
+	m.yes("card", "wren", "jay")
+	for d := 21; d <= 30; d++ {
+		m.visit("live1", "card", at(d, 8))
+	}
+	m.visit("live1", "wren", at(29, 9))
+	for d := 21; d <= 28; d++ {
+		m.hear("wren", at(d, 7))
+	}
+	m.visit("live1", "jay", at(1, 9))
+	m.hear("jay", at(30, 7))
+	m.hear("owl", at(30, 7))
+	m.hear("owl", at(29, 7))
+	wren, err := Load(m.st, "wren", now, time.UTC)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if wren.Visits != 1 || wren.SeenDays != 9 || wren.WatchedDays != 11 || wren.Regularity != Daily {
+		t.Errorf("wren: visits %d, days %d of %d, %q", wren.Visits, wren.SeenDays, wren.WatchedDays, wren.Regularity)
+	}
+	jay, err := Load(m.st, "jay", now, time.UTC)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if jay.BackAfter != 29 || jay.Visits != 1 {
+		t.Errorf("jay, heard today after 29 days: %+v", jay.BackAfter)
+	}
+	// The owl has no yes: its days heard are watched days, and nothing more.
+	if owl, err := Load(m.st, "owl", now, time.UTC); err != nil || owl.SeenDays != 0 || owl.BackAfter != 0 {
+		t.Errorf("owl: %+v %v", owl, err)
+	}
+	f, err := LoadFeeder(m.st, now, time.UTC)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := f.Species["owl"]; ok || f.Species["wren"].SeenDays != 9 || f.Species["jay"].BackAfter != 29 {
+		t.Errorf("feeder: %+v", f.Species)
 	}
 }

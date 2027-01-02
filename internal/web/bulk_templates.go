@@ -31,7 +31,7 @@ const bulkCSS = `
 // links, or in Select mode as ticks in a form with the actions under it.
 const dayListTmpl = `{{define "daylist"}}
 <style>` + bulkCSS + `</style>
-<div class="listhead"><h2>Visits, newest first</h2>
+<div class="listhead"><h2>{{if .Sel.On}}Visits, newest first{{else}}Seen and heard, newest first{{end}}</h2>
 {{if .Sel.On}}<a class="btn" href="{{at .Sel.Done}}">Done</a>{{else if .Sel.Total}}<a class="btn" href="{{at .Sel.Link}}">Select</a>{{end}}</div>
 {{if or .Sel.Species .Sel.Cameras .Sel.Areas}}<form method="get" action="{{at "/"}}" class="filters" id="filters">
 {{range .Sel.Keep}}<input type="hidden" name="{{.Name}}" value="{{.Value}}">{{end}}
@@ -41,11 +41,13 @@ const dayListTmpl = `{{define "daylist"}}
 <button>Show</button></form>{{end}}
 {{if .Sel.Filtered}}<p class="dim">Showing {{.Sel.Shown}} of {{plural .Sel.Total "visit" "visits"}}. <a href="{{at .Sel.ClearAll}}">Show all</a></p>{{end}}
 {{if .Sel.On}}{{template "picking" .}}{{else}}
-{{if .Visits}}<ul class="visits">
-{{range .Visits}}<li class="{{if .Unknown}}unknown{{end}}"><a href="{{at .Link}}">
+<nav class="sorts feedchips" aria-label="Show">{{range .FeedChips}}<a class="btn{{if .Current}} on{{end}}" href="{{at .Link}}"{{if .Current}} aria-current="true"{{end}}>{{.Text}}</a>{{end}}</nav>
+{{if .Feed}}<ul class="visits feed">
+{{range .Feed}}{{with .Visit}}<li class="{{if .Unknown}}unknown{{end}}"><a href="{{at .Link}}">
   {{template "card" .}}
 </a></li>
-{{end}}</ul>{{else}}<p class="dim">{{if .Sel.Filtered}}No visit on this day matches.{{else}}No visits on this day.{{end}}</p>{{end}}
+{{else}}{{template "heardcard" .Heard}}
+{{end}}{{end}}</ul>{{else}}<p class="dim">{{.FeedEmpty}}</p>{{end}}
 {{end}}
 <script>
 (function(){

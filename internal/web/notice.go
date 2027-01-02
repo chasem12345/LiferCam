@@ -21,7 +21,7 @@ type notice struct {
 	Action string
 }
 
-var noticeParams = []string{"undo", "undone", "left", "notheard", "putback", "deleted", "same"}
+var noticeParams = []string{"undo", "undone", "sounds", "left", "notheard", "putback", "deleted", "same"}
 
 // noticeFor reads the line this request's address asks for, if any.
 func (s *Server) noticeFor(r *http.Request) (*notice, error) {
@@ -50,6 +50,9 @@ func (s *Server) noticeFor(r *http.Request) (*notice, error) {
 	if n > 0 {
 		text = "Undone. " + plural(n, "visit is", "visits are") + " back as before."
 	}
+	if k, err := strconv.Atoi(q.Get("sounds")); err == nil && k > 0 {
+		text += " " + plural(k, "sound is", "sounds are") + " back as before."
+	}
 	if left, err := strconv.Atoi(q.Get("left")); err == nil && left > 0 {
 		text += " " + plural(left, "thing", "things") + " you changed since then stayed as you set " + map[bool]string{true: "it.", false: "them."}[left == 1]
 	}
@@ -69,6 +72,8 @@ func (s *Server) changeText(c store.Change) string {
 		return from + " will never be named here."
 	case c.Op.Kind == store.OpYes:
 		text = "Yes, " + from + " comes here."
+	case c.Op.Kind == store.OpHeardNo:
+		text = "Took out " + plural(c.Heard, "sound", "sounds") + " of " + from + ": not this bird."
 	case c.Visits == 0:
 		text = "No visit of " + from + " was waiting."
 	case c.Op.To == "":
@@ -142,5 +147,5 @@ func (s *Server) checkUndo(w http.ResponseWriter, r *http.Request) {
 		s.storeFail(w, r, err)
 		return
 	}
-	redirectWith(w, r, url.Values{"undone": {strconv.Itoa(u.Visits)}, "left": {strconv.Itoa(u.Left)}})
+	redirectWith(w, r, url.Values{"undone": {strconv.Itoa(u.Visits)}, "sounds": {strconv.Itoa(u.Heard)}, "left": {strconv.Itoa(u.Left)}})
 }

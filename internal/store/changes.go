@@ -32,6 +32,10 @@ const (
 	OpWaiting = "waiting" // visits waiting under the first guess From, marked To (To == From: confirmed)
 	OpYes     = "yes"     // the feeder answer yes for From
 	OpNever   = "never"   // the feeder answer never for From, from a heard bird
+	// OpHeardNo takes out every detection of From that is waiting on the Check
+	// page ("not this bird"), as the "Not this bird" button of one sound does;
+	// with Never it also answers never.
+	OpHeardNo = "heardno"
 )
 
 // Op says what to do.
@@ -50,6 +54,13 @@ type Change struct {
 	Visits int // how many visits it changed
 	// Skipped is how many visits a bulk "right" left as they were.
 	Skipped int
+	Heard   int // how many heard detections it took out
+}
+
+// heardUndo is one run of sound a change took out, and the time it wrote.
+type heardUndo struct {
+	ID   int64 `json:"id"`
+	AtMS int64 `json:"at"`
 }
 
 type markUndo struct {
@@ -80,7 +91,35 @@ type changeDetail struct {
 	Marks   []markUndo   `json:"marks"`
 	Feeders []feederUndo `json:"feeders"`
 	Kept    []keptUndo   `json:"kept,omitempty"`
+	Heard   []heardUndo  `json:"heard,omitempty"`
 	Skipped int          `json:"skipped,omitempty"`
+}
+
+// takeOutHeard marks every detection of a species in the live runs "not this
+// bird" at the time at, and lists them.
+func takeOutHeard(q querier, species string, at int64) ([]heardUndo, error) {
+	rows, err := q.Query(`SELECT v.rowid FROM heard v WHERE v.species=? AND v.not_bird_ms=0 AND v.held=0 AND v.run IN `+liveRuns, species)
+	if err != nil {
+		return nil, err
+	}
+	var out []heardUndo
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		out = append(out, heardUndo{id, at})
+	}
+	if err := errors.Join(rows.Err(), rows.Close()); err != nil {
+		return nil, err
+	}
+	for _, h := range out {
+		if _, err := q.Exec(`UPDATE heard SET not_bird_ms=? WHERE rowid=?`, at, h.ID); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
 }
 
 // appendFeeder records one species' answer before and after, when they differ.
@@ -119,6 +158,8 @@ func (s *Store) ApplyChange(op Op) (Change, error) {
 		op.To = ""
 	case OpNever:
 		op.To, op.Never = "", true
+	case OpHeardNo:
+		op.To = ""
 	default:
 		return Change{}, ErrBadInput
 	}
@@ -138,6 +179,8 @@ func (s *Store) ApplyChange(op Op) (Change, error) {
 		return Change{}, err
 	}
 	var refs []VisitRef
+	var heard []heardUndo
+	at := now()
 	switch op.Kind {
 	case OpNamed:
 		refs, err = renameNamed(tx, op.From, op.To)
@@ -145,6 +188,8 @@ func (s *Store) ApplyChange(op Op) (Change, error) {
 		refs, err = renameWaiting(tx, op.From, op.To)
 	case OpYes:
 		err = setFeeder(tx, op.From, AnswerYes)
+	case OpHeardNo:
+		heard, err = takeOutHeard(tx, op.From, ms(at))
 	}
 	if err == nil && op.Never {
 		err = setFeeder(tx, op.From, AnswerNever)
@@ -156,7 +201,7 @@ func (s *Store) ApplyChange(op Op) (Change, error) {
 	if err != nil {
 		return Change{}, err
 	}
-	d := changeDetail{Op: op}
+	d := changeDetail{Op: op, Heard: heard}
 	for _, r := range refs {
 		var m markUndo
 		m.Run, m.ID = r.Run, r.ID
@@ -177,12 +222,11 @@ func (s *Store) ApplyChange(op Op) (Change, error) {
 	if err != nil {
 		return Change{}, err
 	}
-	at := now()
 	id, err := keepChange(tx, ms(at), raw)
 	if err != nil {
 		return Change{}, err
 	}
-	return Change{ID: id, At: at, Op: op, Visits: len(refs)}, tx.Commit()
+	return Change{ID: id, At: at, Op: op, Visits: len(refs), Heard: len(heard)}, tx.Commit()
 }
 
 // unclearMarks lists the unclear marks: the only ones an answer on the Check
@@ -220,12 +264,13 @@ func (s *Store) ChangeByID(id int64) (Change, bool, error) {
 	if err := json.Unmarshal([]byte(raw), &d); err != nil {
 		return Change{}, false, nil // a damaged record cannot be undone
 	}
-	return Change{ID: id, At: fromMS(at), Op: d.Op, Visits: len(d.Marks) + len(d.Kept), Skipped: d.Skipped}, true, nil
+	return Change{ID: id, At: fromMS(at), Op: d.Op, Visits: len(d.Marks) + len(d.Kept), Skipped: d.Skipped, Heard: len(d.Heard)}, true, nil
 }
 
 // Undone says what UndoChange did.
 type Undone struct {
 	Visits int // visits put back as they were
+	Heard  int // heard detections put back
 	// Left is how many visits and feeder answers were not put back because the
 	// owner changed them after the answer.
 	Left int
@@ -278,6 +323,18 @@ func (s *Store) UndoChange(id int64) (Undone, error) {
 		}
 		if n, _ := res.RowsAffected(); n > 0 {
 			u.Visits++
+		} else {
+			u.Left++
+		}
+	}
+	for _, h := range d.Heard {
+		// Only when the owner has not put it back, or taken it out again, since.
+		res, err := tx.Exec(`UPDATE heard SET not_bird_ms=0 WHERE rowid=? AND not_bird_ms=?`, h.ID, h.AtMS)
+		if err != nil {
+			return Undone{}, err
+		}
+		if n, _ := res.RowsAffected(); n > 0 {
+			u.Heard++
 		} else {
 			u.Left++
 		}

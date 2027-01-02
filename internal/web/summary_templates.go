@@ -74,7 +74,7 @@ var summaryTmpl = mk("summary", ribbonTmpl+head+`
 {{with .Axis}}<svg class="ribbon axis" width="100%" height="14" aria-hidden="true">{{range .Ticks}}<text x="{{.X}}" y="11" text-anchor="{{.Anchor}}">{{.Text}}</text>{{end}}</svg>{{end}}{{end}}
 <ul class="recap">
 {{range .Rows}}<li><div class="top"><span class="who"><a href="{{at .Link}}">{{.Name}}</a>{{if .Sci}}<i>{{.Sci}}</i>{{end}}</span>
-<span class="pills">{{if .Visits}}<span class="pill seen">seen &times; {{.Visits}}</span>{{end}}{{if .Heard}}<span class="pill heard">heard &times; {{.Heard}}</span>{{end}}{{if and (not $.One) .Days}}<span class="tag">seen on {{plural .Days "day" "days"}}</span>{{end}}</span>
+<span class="pills">{{if .Visits}}<span class="pill seen">seen &times; {{.Visits}}</span>{{end}}{{if .Heard}}<span class="pill heard">heard &times; {{.Heard}}</span>{{end}}{{if and (not $.One) .Days}}<span class="tag">{{if .Visits}}{{if .Heard}}seen or heard{{else}}seen{{end}}{{else}}heard{{end}} on {{plural .Days "day" "days"}}</span>{{end}}</span>
 <span class="span">{{if index .First 0}}{{index .First 0}}, {{end}}{{index .First 1}}{{if ne .First .Last}} to {{if index .Last 0}}{{index .Last 0}}, {{end}}{{index .Last 1}}{{end}}</span></div>
 {{with .Ribbon}}{{template "ribbon" .}}{{end}}</li>
 {{end}}</ul></section>

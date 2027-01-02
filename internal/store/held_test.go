@@ -53,6 +53,10 @@ func TestAHeldRunIsInNoListUntilItIsReleased(t *testing.T) {
 	if err := s.SaveHeard(live, []Heard{h}); err != nil {
 		t.Fatal(err)
 	}
+	// The dawn chorus (HeardBetween) has only what counts: a species with a yes.
+	if err := s.SetFeeder("crane", AnswerYes); err != nil {
+		t.Fatal(err)
+	}
 	for i, n := range shown() {
 		if n != 1 {
 			t.Errorf("question %d after the release: %d", i, n)

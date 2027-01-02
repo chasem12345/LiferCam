@@ -20,20 +20,23 @@ any two dates.
 
 ## What it says
 
-- **Counts:** visits counted, times heard, species seen, species only heard,
-  days watched. Each is compared with the
+- **Counts:** detections (visits counted and times heard), species (seen or
+  heard), visits counted, times heard, days watched. Each is compared with the
   same number of days just before. Nothing is compared when nothing at all was
-  recorded then. A day is watched when any visit was recorded on it.
+  recorded then. A day is watched when any visit or any sound was recorded on
+  it.
 - **Counted** means what it means everywhere else: your marks and answers are
   applied, and replays are left out. The numbers are those of Today and of the
-  species pages. Visits still waiting for your yes are only mentioned.
-- **New species:** those whose first counted visit ever is in these days.
+  species pages. A bird heard counts once its species has a yes, as a visit
+  does. Visits and sounds still waiting for your yes are only mentioned.
+- **New species:** those first seen or first heard (counted) ever in these
+  days, each marked "first seen" or "first heard".
 - **Busiest hours:** counted visits by the hour they started, and beside them
   (in a second colour, on the same scale) the times heard.
 - **Visits per day** when more than one day is shown, per week past two months,
   per month past two years, with times heard beside them. Weeks start on Monday.
-- **Species:** times seen and heard, days seen, first and last time. A species
-  only heard in these days gets a row too, after those seen.
+- **Species:** times seen and heard, days seen or heard, first and last time.
+  A species only heard in these days gets a row too, after those seen.
 - **Day strips,** when one day is shown: under each species in that table, a
   strip from midnight to midnight with a mark for every counted visit and, when
   LiferCam was listening, one for every sound of it heard (below, in a second
@@ -70,11 +73,11 @@ Plain rules, in this order. A line is left out when it has nothing to say.
    first).
 2. The species with the most visits. Up to 3 equal species are all named.
 3. Up to 3 species back after 7 days or more away, longest first.
-4. Species seen on one day only, when three or more days had visits.
+4. Species seen or heard on one day only, when three or more days had visits.
 5. The visit earliest against that day's sunrise.
 6. The visit latest against that day's sunset.
 
-"Away" is the time since the species' last counted visit. A box that was
+"Away" is the time since the species was last seen or heard (counted). A box that was
 switched off looks the same as a bird that stayed away.
 
 ## Sunrise and sunset
@@ -115,5 +118,6 @@ minutes after.
   counts, with its own start time.
 - With nothing heard at all in the days, the page says LiferCam was not
   listening.
-- Heard birds are never added to the visit counts. A species you ruled out at
-  the feeder is left out.
+- Only species you said yes to are listed; a species you ruled out at the
+  feeder is left out. Heard birds are never added to the visit counts, only to
+  the detections.

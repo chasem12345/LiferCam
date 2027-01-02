@@ -60,17 +60,7 @@ func (s *Store) CountedSpans(from, to time.Time) (all, since map[string]Span, er
 	}
 	defer rows.Close()
 	all, since = map[string]Span{}, map[string]Span{}
-	add := func(m map[string]Span, id string, n int, a, b time.Time) {
-		sp := m[id]
-		if sp.Visits == 0 || a.Before(sp.First) {
-			sp.First = a
-		}
-		if sp.Visits == 0 || b.After(sp.Last) {
-			sp.Last = b
-		}
-		sp.Visits += n
-		m[id] = sp
-	}
+	add := addSpan
 	for rows.Next() {
 		var v VisitRow
 		var verdict sql.NullString
@@ -95,6 +85,19 @@ func (s *Store) CountedSpans(from, to time.Time) (all, since map[string]Span, er
 		}
 	}
 	return all, since, rows.Err()
+}
+
+// addSpan adds n visits from a to b to a species' span.
+func addSpan(m map[string]Span, id string, n int, a, b time.Time) {
+	sp := m[id]
+	if sp.Visits == 0 || a.Before(sp.First) {
+		sp.First = a
+	}
+	if sp.Visits == 0 || b.After(sp.Last) {
+		sp.Last = b
+	}
+	sp.Visits += n
+	m[id] = sp
 }
 
 // EachWatched calls fn with a time from every quarter of an hour of [from, to)
@@ -122,11 +125,11 @@ func (s *Store) EachWatched(from, to time.Time, fn func(time.Time)) error {
 // every morning asked about.
 
 // HeardBetween lists the species a live run heard at any moment from from to
-// to, each with when the first such run of sound started. Runs the owner
-// marked "Not this bird" are left out.
+// to, each with when the first such run of sound started: counted detections
+// only (heard.go).
 func (s *Store) HeardBetween(from, to time.Time) (map[string]time.Time, error) {
-	rows, err := s.db.Query(`SELECT species, MIN(start_ms) FROM heard
-		WHERE start_ms>=? AND start_ms<=? AND end_ms>=? AND not_bird_ms=0 AND held=0 AND +run IN `+liveRuns+` GROUP BY +species`,
+	rows, err := s.db.Query(`SELECT v.species, MIN(v.start_ms) FROM heard v
+		WHERE v.start_ms>=? AND v.start_ms<=? AND v.end_ms>=? AND `+heardCounts+` AND +v.run IN `+liveRuns+` GROUP BY +v.species`,
 		ms(from.Add(-longestHeard)), ms(to), ms(from))
 	if err != nil {
 		return nil, err

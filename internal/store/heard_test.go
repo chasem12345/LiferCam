@@ -54,11 +54,16 @@ func TestWhatWasHeardIsReadByDaySpeciesAndMoment(t *testing.T) {
 	if err != nil || !ok || !last.Equal(t0.Add(24*time.Hour)) {
 		t.Errorf("last heard %v %v %v", last, ok, err)
 	}
-	// Each run of sound of the live runs, one by one: a held one and a replay's
-	// are left out, as HeardIn leaves them out.
+	// Each counted detection of the live runs, one by one: a held one, a
+	// replay's and those of a species with no yes are left out.
+	for _, id := range []string{"crow", "jay", "wren", "kite"} {
+		if err := s.SetFeeder(id, AnswerYes); err != nil {
+			t.Fatal(err)
+		}
+	}
 	save(live, Heard{Camera: "feeder", Species: "kite", Start: t0.Add(2 * time.Hour), End: t0.Add(2*time.Hour + time.Second), Held: true})
 	var each []string
-	if err := s.EachHeard(t0, t0.Add(12*time.Hour), func(id string, at time.Time) { each = append(each, id+" "+at.UTC().Format("15:04")) }); err != nil {
+	if err := s.EachHeard(t0, t0.Add(12*time.Hour), func(c Counted) { each = append(each, c.Species+" "+c.Start.UTC().Format("15:04")) }); err != nil {
 		t.Fatal(err)
 	}
 	slices.Sort(each)

@@ -19,7 +19,7 @@ import (
 // The kinds of Bird visit event.
 const (
 	EventVisit      = "visit"
-	EventNewSpecies = "new_species" // a species not yet on the feeder list
+	EventNewSpecies = "new_species" // a species not yet on the feeder list, seen (this event) or heard (Bird heard)
 	EventBack       = "back"        // back after stats.BackAfterDays or more
 )
 
@@ -74,7 +74,7 @@ func components(t topics, species []string, names Names, cameras []Camera) map[s
 	add(keyEvent, "event", "Bird visit", component{
 		"state_topic": t.of(keyEvent), "event_types": []string{EventVisit, EventNewSpecies, EventBack, EventTest}, "icon": "mdi:bird"})
 	add(keyHeard, "event", "Bird heard", component{
-		"state_topic": t.of(keyHeard), "event_types": []string{EventHeard, EventFirstHeard, EventHeardBack}, "icon": "mdi:ear-hearing"})
+		"state_topic": t.of(keyHeard), "event_types": []string{EventHeard, EventFirstHeard, EventHeardBack, EventNewSpecies}, "icon": "mdi:ear-hearing"})
 	add(keyLastHeard, "sensor", "Last heard", component{
 		"state_topic": t.of(keyLastHeard), "value_template": "{{ value_json.common_name }}",
 		"json_attributes_topic": t.of(keyLastHeard), "icon": "mdi:ear-hearing"})

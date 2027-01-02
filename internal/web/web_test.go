@@ -173,9 +173,11 @@ func TestPages(t *testing.T) {
 	// The day spans both live runs; named visits wait; nothing counts yet.
 	want(t, "day page", body, "Wed 23 Dec 2026", "Northern Cardinal", "Carolina Wren", "Unknown bird", "2 at once",
 		"waiting for your yes", "here now", "Here now", "5.0 frames a second", "3 to check", "1 not counted",
-		`<span class="num">0</span><span class="lbl">Visits seen</span>`, "2 not named", "93% sure")
-	if strings.Contains(body, "Species today") {
-		t.Errorf("species not yet answered at the feeder must not be listed today:\n%s", body)
+		`<span class="num">0</span><span class="lbl">Seen</span>`, "2 not named", "93% sure")
+	// Species not yet answered at the feeder are shown, each marked as waiting.
+	if tiles := card(t, body, "Species today"); strings.Count(tiles, "<article class=\"tile") != strings.Count(tiles, "<article class=\"tile waiting") ||
+		!strings.Contains(tiles, `<span class="flag wait">Waiting for your yes</span>`) {
+		t.Errorf("a species with no answer counts today:\n%s", tiles)
 	}
 	if strings.Contains(body, `run=`+f.replay) && strings.Contains(body, "clip.mkv") {
 		t.Error("a replay leaked into the day")
@@ -242,7 +244,7 @@ func TestPages(t *testing.T) {
 	}
 	// Another day is empty, not an error.
 	code, body = get(t, f.srv, "/?day=2026-12-01")
-	if code != 200 || !strings.Contains(body, "No visits on this day") || strings.Contains(body, "Here now") {
+	if code != 200 || !strings.Contains(body, "Nothing seen or heard on this day.") || strings.Contains(body, "Here now") {
 		t.Errorf("empty day: status %d", code)
 	}
 	// A picture the day page links to is served.

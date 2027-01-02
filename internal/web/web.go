@@ -446,9 +446,14 @@ type speciesView struct {
 
 // speciesOf groups the counted visits by species, most visits first.
 func (s *Server) speciesOf(visits []store.EffVisit) []speciesView {
+	return s.speciesWhere(visits, func(e store.EffVisit) bool { return e.Counted })
+}
+
+// speciesWhere groups the visits that keep says by species, most visits first.
+func (s *Server) speciesWhere(visits []store.EffVisit, keep func(store.EffVisit) bool) []speciesView {
 	by := map[string]*speciesView{}
 	for _, e := range visits {
-		if !e.Counted {
+		if !keep(e) {
 			continue
 		}
 		sp := by[e.Species]
@@ -504,20 +509,28 @@ type dayData struct {
 	HereLines                           []string
 	HereNames                           string
 	Species                             []speciesView
-	Tiles                               []tileView   // the species seen, then those only heard
-	SeenN, HeardOnlyN, HeardN           int          // species seen, species only heard, times heard
+	Tiles                               []tileView   // the species that count, then those waiting for a yes
+	SeenN, HeardSpeciesN                int          // species that counted: seen, heard
+	HeardN                              int          // detections heard that counted
+	Detections                          int          // visits and detections heard that counted
 	CameraLinks                         []cameraLink // none with one camera
 	Visits, NotBirds                    []visitView
+	Feed                                []feedItem  // visits and detections heard, newest first, as the chips say
+	FeedChips                           []sortLink  // All, Seen, Heard
+	FeedShow                            string      // "", "seen" or "heard"
+	FeedEmpty                           string      // said when the feed is empty
+	TakenOut                            []heardCard // sounds the owner took out ("not this bird")
 	Heard                               []heardView
 	HeardLink                           string // the day's sounds, "" when nothing was heard
 	Listening                           bool   // this copy listens, so an empty Heard card is shown
 	ChartTitle                          string
-	Counted, SpeciesN, Unknown, Waiting int
+	Counted, SpeciesN, Unknown, Waiting int // Waiting: visits and detections heard
 	Loose                               int
 	LooseLink                           string
 	FileLink                            string // this day as a file
 	Highlights                          []fact // none when one run is shown or nothing counted
 	Dawn                                *dawnCard
+	SoftRefresh                         bool // reload now and then, but not while a sound plays
 	CheckNew, CheckDoubtful             int
 	Chart                               *chart // counted visits by hour, nil when there are none
 	Sel                                 selectView
@@ -610,6 +623,7 @@ func (s *Server) day(w http.ResponseWriter, r *http.Request) {
 	var hours [24]int
 	unnamedHere, shown := 0, 0
 	several := severalCameras(visits)
+	show := feedShowOf(r.URL.Query())
 	// list puts a visit on the page unless the filters leave it out.
 	list := func(to *[]visitView, e store.EffVisit) {
 		if filter.match(e) {
@@ -645,49 +659,73 @@ func (s *Server) day(w http.ResponseWriter, r *http.Request) {
 	}
 	d.ShowCamera = several
 	d.Sel = s.selection(r, filter, camera, day.Format(dayFormat), run.ID, visits, shown)
+	if show != feedAll {
+		d.Sel.Keep = append(d.Sel.Keep, row{"show", show}) // the chip stays when a filter is chosen
+	}
 	if len(cameras) > 1 {
 		d.Sel.Cameras = nil // the buttons above do this
 	}
 	d.NamesURL = s.namesURL()
 	d.Species = s.speciesOf(visits)
-	d.SpeciesN = len(d.Species)
-	for i := range d.Species {
-		sp := &d.Species[i]
-		last, ok, err := s.Store.LastCountedBefore(run.ID, sp.id, day)
-		if err != nil {
-			fail(w, err)
-			return
-		}
-		if ok {
-			sp.BackAfter = stats.BackAfter(last, day, s.loc())
-		}
-	}
-	if d.Heard, err = s.heardOnDay(run.ID, day, next); err != nil {
+	heard, err := s.heardDay(run.ID, camera, day, next)
+	if err != nil {
 		fail(w, err)
 		return
 	}
+	d.Heard = heard.species
 	var heardHours [24]int
-	if err := s.heardTimes(run.ID, day, next, func(_ string, at time.Time) { heardHours[at.In(s.loc()).Hour()]++ }); err != nil {
-		fail(w, err)
-		return
+	for _, h := range heard.detections {
+		if heard.counted[h.Species] {
+			d.HeardN++
+			heardHours[h.Start.In(s.loc()).Hour()]++
+		} else {
+			d.Waiting++
+		}
 	}
+	d.Feed, d.TakenOut = s.dayFeed(d.Visits, visits, heard, filter, show, several, pg.Next)
+	d.FeedShow, d.FeedChips = show, feedChips(r.URL.Query(), show)
+	d.FeedEmpty = feedEmpty(show, d.Sel.Filtered)
 	for _, sp := range d.Species {
 		t := s.seenTile(sp)
 		t.When = "last seen " + sp.lastT.In(s.loc()).Format(clockFmt)
 		d.Tiles = append(d.Tiles, t)
 	}
+	for _, sp := range s.speciesWhere(visits, func(e store.EffVisit) bool { return e.Waiting }) {
+		t := s.seenTile(sp)
+		t.Waiting, t.BackAfter = true, 0
+		t.When = "last seen " + sp.lastT.In(s.loc()).Format(clockFmt)
+		d.Tiles = append(d.Tiles, t)
+	}
 	d.Tiles = s.joinHeard(d.Tiles, d.Heard)
+	// The species that counted, seen or heard, for the story of the day and
+	// "back after".
+	var counted []speciesView
 	for i := range d.Tiles {
-		if d.Tiles[i].HeardOnly {
-			d.HeardOnlyN++
-			d.Tiles[i].When = "last heard " + d.Tiles[i].lastHeard.In(s.loc()).Format(clockFmt)
+		t := &d.Tiles[i]
+		if t.Seen == 0 {
+			t.When = "last heard " + t.lastHeard.In(s.loc()).Format(clockFmt)
 		}
+		if t.Waiting {
+			continue
+		}
+		d.SpeciesN++
+		if t.Seen > 0 {
+			d.SeenN++
+		}
+		if t.Heard > 0 {
+			d.HeardSpeciesN++
+		}
+		last, ok, err := s.Store.LastDetectedBefore(run.ID, t.id, day)
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		if ok {
+			t.BackAfter = stats.BackAfter(last, day, s.loc())
+		}
+		counted = append(counted, speciesView{id: t.id, Name: t.Name})
 	}
-	for _, h := range d.Heard {
-		d.HeardN += h.N
-	}
-	d.SeenN = len(d.Species)
-	d.SpeciesN = len(d.Tiles)
+	d.Detections = d.Counted + d.HeardN
 	d.Listening = s.Sound != nil
 	d.ChartTitle = "Visits by hour"
 	if d.HeardN > 0 || d.Listening {
@@ -697,7 +735,7 @@ func (s *Server) day(w http.ResponseWriter, r *http.Request) {
 	d.Chart.shade(s.sunOn(day))
 	// The day's story is told across the live runs only, as the summary is.
 	if run.ID == "" {
-		if d.Highlights, err = s.dayHighlights(day, visits, d.Species, hours); err != nil {
+		if d.Highlights, err = s.dayHighlights(day, visits, counted, hours); err != nil {
 			fail(w, err)
 			return
 		}
@@ -707,10 +745,7 @@ func (s *Server) day(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	// Also when all of them were taken out, so that they can be put back.
-	if runs, err := s.Store.HeardRuns(run.ID, day, next); err != nil {
-		fail(w, err)
-		return
-	} else if len(runs) > 0 {
+	if heard.any {
 		d.HeardLink = heardLink(day, run.ID, "")
 	}
 	if len(here) > 0 {
@@ -734,13 +769,18 @@ func (s *Server) day(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	for _, c := range cards {
-		if c.Kind == kindNew {
+		if c.Kind != kindDoubtful {
 			d.CheckNew++
 		} else {
 			d.CheckDoubtful++
 		}
 	}
 	d.Refresh = d.Live && !d.Sel.On // a reload would lose the ticks
+	// A reload would cut off a sound that plays: with sounds on the page the
+	// page reloads itself only while none does.
+	if d.Refresh && feedHasSound(d.Feed) {
+		d.Refresh, d.SoftRefresh = false, true
+	}
 	d.NoCamera = s.noCamera()
 	d.NoBoxes = s.noBoxes(d.Next)
 	render(w, r, dayTmpl, d)
@@ -1137,8 +1177,10 @@ func (s *Server) visitKeep(w http.ResponseWriter, r *http.Request) {
 
 const (
 	kindNew       = "new"      // named, and the feeder has no answer for the species
+	kindHeard     = "heard"    // heard and not seen, and the feeder has no answer for the species
 	kindDoubtful  = "doubtful" // not named: first guess never recorded in the state
 	checkPictures = 3
+	checkSounds   = 3
 )
 
 type cardPic struct{ Src, Link string }
@@ -1149,23 +1191,47 @@ type checkCard struct {
 	Visits                   string
 	When, Sure, NextGuess    string
 	Pics                     []cardPic
+	Sounds                   []heardCard // the best few sounds of a species heard and waiting
 	Guesses                  []guessView
 	ID                       int
 }
 
 // checkCards builds the cards of the Check page: one per species, not per
-// visit. limit 0 means all.
+// visit. A species first heard waits here as one first seen does, with its
+// best sounds; one both seen and heard has one card with both. limit 0 means
+// all.
 func (s *Server) checkCards(limit int) ([]checkCard, error) {
 	var cards []checkCard
 	named, err := s.Store.WaitingNamed(checkPictures)
 	if err != nil {
 		return nil, err
 	}
+	heard, err := s.Store.WaitingHeard(checkSounds)
+	if err != nil {
+		return nil, err
+	}
+	heardOf := map[string]store.WaitHeard{}
+	for _, h := range heard {
+		heardOf[h.Species] = h
+	}
+	sounds := func(h store.WaitHeard) []heardCard {
+		var out []heardCard
+		for _, r := range h.Sounds {
+			out = append(out, s.heardCard(r, true, "Mon 2 Jan, 3:04 pm", ""))
+		}
+		return out
+	}
 	for _, w := range named {
 		c := checkCard{
 			Kind: kindNew, Species: w.Species, Name: s.name(w.Species), Sci: s.sci(w.Species),
 			Title: "New to this feeder", Why: s.name(w.Species) + "?",
 			Visits: plural(w.Visits, "visit", "visits"), When: s.spanText(w.First, w.Last), Sure: pct(w.BestP) + " sure at best",
+		}
+		if h, ok := heardOf[w.Species]; ok {
+			delete(heardOf, w.Species)
+			c.Visits += ", heard " + timesText(h.Times)
+			c.When = s.spanText(minTime(w.First, h.First), maxTime(w.Last, h.Last))
+			c.Sounds = sounds(h)
 		}
 		for _, p := range w.Pictures {
 			c.Pics = append(c.Pics, cardPic{mediaURL(p.File), visitLink(p.Ref)})
@@ -1176,6 +1242,17 @@ func (s *Server) checkCards(limit int) ([]checkCard, error) {
 			}
 		}
 		cards = append(cards, c)
+	}
+	for _, h := range heard {
+		if _, left := heardOf[h.Species]; !left || !s.known(h.Species) {
+			continue // on a card of its visits, or a name no answer can be given for
+		}
+		cards = append(cards, checkCard{
+			Kind: kindHeard, Species: h.Species, Name: s.name(h.Species), Sci: s.sci(h.Species),
+			Title: "New to this feeder, heard", Why: s.name(h.Species) + "?",
+			Visits: "heard " + timesText(h.Times) + ", not seen", When: s.spanText(h.First, h.Last), Sure: pct(h.BestP) + " sure at best",
+			Sounds: sounds(h),
+		})
 	}
 
 	waiting, err := s.Store.WaitingSightings()
@@ -1283,7 +1360,7 @@ func (s *Server) checkYes(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	switch r.PostFormValue("kind") {
-	case kindNew:
+	case kindNew, kindHeard:
 		s.apply(w, r, store.Op{Kind: store.OpYes, From: species})
 	case kindDoubtful:
 		s.apply(w, r, store.Op{Kind: store.OpWaiting, From: species, To: species})
@@ -1294,8 +1371,14 @@ func (s *Server) checkYes(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) checkNo(w http.ResponseWriter, r *http.Request) {
 	species, kind := r.PostFormValue("species"), r.PostFormValue("kind")
-	if !s.known(species) || (kind != kindNew && kind != kindDoubtful) {
+	if !s.known(species) || (kind != kindNew && kind != kindDoubtful && kind != kindHeard) {
 		s.refuse(w, r, "That is not a choice LiferCam knows.")
+		return
+	}
+	never := r.PostFormValue("never") != ""
+	if kind == kindHeard {
+		// A sound cannot be given another name: it was not this bird.
+		s.apply(w, r, store.Op{Kind: store.OpHeardNo, From: species, Never: never})
 		return
 	}
 	to, ok := s.target(w, r)
@@ -1306,11 +1389,26 @@ func (s *Server) checkNo(w http.ResponseWriter, r *http.Request) {
 		s.refuse(w, r, "That is the name the program gave. Choose another, or press Yes.")
 		return
 	}
-	op := store.Op{Kind: store.OpNamed, From: species, To: to, Never: r.PostFormValue("never") != ""}
+	op := store.Op{Kind: store.OpNamed, From: species, To: to, Never: never}
 	if kind == kindDoubtful {
 		op.Kind = store.OpWaiting
 	}
 	s.apply(w, r, op)
+}
+
+// minTime and maxTime are the earlier and the later of two times.
+func minTime(a, b time.Time) time.Time {
+	if b.Before(a) {
+		return b
+	}
+	return a
+}
+
+func maxTime(a, b time.Time) time.Time {
+	if b.After(a) {
+		return b
+	}
+	return a
 }
 
 // ---- the feeder list ----
@@ -1322,8 +1420,9 @@ type listData struct {
 	Q, Sort, Show string
 	Species       []tileView
 	Shown         int // tiles that match what was asked for
-	Total         int // species seen
-	HeardOnly     int // species heard and never seen
+	Total         int // species on the list: answered yes, seen or heard
+	Seen          int // of them, species seen
+	HeardOnly     int // of them, species heard and not seen
 	Waiting       int
 	RuledOut      []ruledOutView
 	SortLinks     []sortLink
@@ -1366,7 +1465,7 @@ func (s *Server) list(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	all := s.speciesOf(visits)
-	// The labels come from the visits already in hand.
+	// The labels come from the visits already in hand, and the days heard.
 	recent := stats.NewRecent(s.now(), s.loc())
 	week := newLastDays(s.now(), s.loc())
 	for _, e := range visits {
@@ -1376,16 +1475,24 @@ func (s *Server) list(w http.ResponseWriter, r *http.Request) {
 			week.add(e.Species, e.Start)
 		}
 	}
+	since := s.now().AddDate(0, 0, -stats.Window-2)
+	if err := s.Store.EachHeardStart(since, time.Time{}, recent.Watched); err != nil {
+		fail(w, err)
+		return
+	}
+	if err := s.Store.EachHeard(since, time.Time{}, func(h store.Counted) { recent.Seen(h.Species, h.Start) }); err != nil {
+		fail(w, err)
+		return
+	}
 	q := strings.TrimSpace(r.URL.Query().Get("q"))
 	sortBy, show := r.URL.Query().Get("sort"), r.URL.Query().Get("show")
 	if show != showSeen && show != showHeard {
 		show = showAll
 	}
-	d := listData{Page: pg, Q: q, Show: show, Total: len(all), Waiting: pg.CheckN}
+	d := listData{Page: pg, Q: q, Show: show, Seen: len(all), Waiting: pg.CheckN}
 	var tiles []tileView
 	for _, sp := range all {
 		t := s.seenTile(sp)
-		t.Regularity = regularityText(recent.Label(sp.id))
 		spark := newSparkline(week.seen[sp.id])
 		t.Spark = &spark
 		tiles = append(tiles, t)
@@ -1395,17 +1502,19 @@ func (s *Server) list(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	if heard, err = s.notRuledOut(heard); err != nil {
-		fail(w, err)
-		return
-	}
+	// Only what counts is on the list: a species heard and waiting for a yes
+	// is on the Check page.
 	var heardViews []heardView
 	for _, h := range heard {
-		heardViews = append(heardViews, s.heardView(h, dateFormat))
+		if h.Counted {
+			heardViews = append(heardViews, s.heardView(h, dateFormat))
+		}
 	}
 	tiles = s.joinHeard(tiles, heardViews)
+	d.Total = len(tiles)
 	now := s.now()
 	for _, t := range tiles {
+		t.Regularity = regularityText(recent.Label(t.id))
 		if t.HeardOnly {
 			d.HeardOnly++
 		}

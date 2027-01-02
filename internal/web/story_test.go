@@ -46,7 +46,7 @@ func since(at time.Time) time.Duration {
 
 func TestTheDayPageTellsTheDawnChorusInTheOrderItStarted(t *testing.T) {
 	f := newFixture(t)
-	yes(t, f, "card", "wren")
+	yes(t, f, "card", "wren", "jay")
 	rise := riseOn(t, fixtureNow)
 	f.visitAt(t, 20, rise.Add(-12*time.Minute), "card")
 	f.hear(t, f.r1, "jay", since(rise.Add(-20*time.Minute)))
@@ -105,6 +105,7 @@ func TestALongDawnChorusIsCutAtEight(t *testing.T) {
 	f := newFixture(t)
 	rise := riseOn(t, fixtureNow)
 	for i := range 11 {
+		yes(t, f, "bird"+string(rune('a'+i)))
 		f.hear(t, f.r1, "bird"+string(rune('a'+i)), since(rise.Add(time.Duration(i)*time.Minute)))
 	}
 	_, body := get(t, at(f, oklahoma, t, fixtureNow), "/?day=2026-12-23")

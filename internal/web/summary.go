@@ -8,14 +8,12 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
-	"sort"
 	"strconv"
 	"strings"
 	"time"
 
 	"lifercam/internal/middle"
 	"lifercam/internal/stats"
-	"lifercam/internal/store"
 	"lifercam/internal/sun"
 )
 
@@ -226,8 +224,8 @@ func (s *Server) names(ids []string) []string {
 //  1. The day with the most counted visits, when two or more days had visits
 //     (of equal days, the first).
 //  2. The species with the most counted visits (all of them when equal).
-//  3. Up to 3 species back after stats.BackAfterDays or more, longest first.
-//  4. The species seen on one day only, when three or more days had visits.
+//  3. Up to 3 species back (seen or heard) after stats.BackAfterDays or more, longest first.
+//  4. The species seen or heard on one day only, when three or more days had visits.
 //  5. The visit that started earliest against that day's sunrise.
 //  6. The visit that started latest against that day's sunset.
 func (s *Server) highlights(sm stats.Summary) []string {
@@ -253,7 +251,7 @@ func (s *Server) highlights(sm stats.Summary) []string {
 		out = append(out, line+".")
 	}
 	if len(sm.Once) > 0 {
-		out = append(out, "Seen on one day only: "+list(s.names(sm.Once), 4)+".")
+		out = append(out, "Seen or heard on one day only: "+list(s.names(sm.Once), 4)+".")
 	}
 	moment := func(m *stats.Moment, one, over, event string) {
 		if m == nil {
@@ -347,25 +345,24 @@ func (s *Server) summary(w http.ResponseWriter, r *http.Request) {
 	if !d.One {
 		d.Heading += " to " + sm.To.Format(dateFormat)
 	}
-	heard, err := s.summaryHeard(sm)
-	if err != nil {
-		fail(w, err)
-		return
-	}
-	s.summaryFacts(&d, sm, heard)
+	s.summaryFacts(&d, sm)
 	for _, a := range sm.New {
-		d.New = append(d.New, link{s.name(a.Species), speciesLink(a.Species), "first on " + a.Day.Format(dateFormat)})
+		how := "first seen on "
+		if a.Heard {
+			how = "first heard on "
+		}
+		d.New = append(d.New, link{s.name(a.Species), speciesLink(a.Species), how + a.Day.Format(dateFormat)})
 	}
 	d.Highlights = s.highlights(sm)
 	what := "Visits"
-	if heard.times > 0 {
+	if sm.Heard > 0 {
 		what = "Seen and heard"
 	}
-	d.HourChart = hourChart(what+" by hour of the day, "+d.Heading, sm.Hours, &heard.hours)
+	d.HourChart = hourChart(what+" by hour of the day, "+d.Heading, sm.Hours, &sm.HeardHours)
 	if !d.One {
-		d.DayTitle, d.DayChart = periodChart(what, d.Heading, sm.Daily, heard.daily)
+		d.DayTitle, d.DayChart = periodChart(what, d.Heading, sm.Daily, sm.HeardDaily)
 	}
-	s.summaryRows(&d, sm, heard)
+	s.summaryRows(&d, sm)
 	if d.One {
 		var today *daySun
 		if where != nil {
@@ -382,60 +379,7 @@ func (s *Server) summary(w http.ResponseWriter, r *http.Request) {
 	render(w, r, summaryTmpl, d)
 }
 
-// heardDays is what was heard over the days of a summary, by the same rules as
-// the day page: not taken out, not held back, not ruled out.
-type heardDays struct {
-	species []store.HeardSpecies // the most often heard first
-	hours   [24]int
-	daily   []stats.Count // one for every day of the summary, as Summary.Daily
-	times   int
-	before  int // times heard in as many days just before
-}
-
-func (s *Server) summaryHeard(sm stats.Summary) (heardDays, error) {
-	end := sm.To.AddDate(0, 0, 1)
-	h := heardDays{daily: make([]stats.Count, len(sm.Daily))}
-	for i, c := range sm.Daily {
-		h.daily[i].Start = c.Start
-	}
-	sp, err := s.Store.HeardIn("", sm.From, end)
-	if err != nil {
-		return h, err
-	}
-	if h.species, err = s.notRuledOut(sp); err != nil || len(h.species) == 0 {
-		return h, err
-	}
-	fe, err := s.Store.Feeder()
-	if err != nil {
-		return h, err
-	}
-	err = s.Store.EachHeard(sm.From, end, func(id string, at time.Time) {
-		if fe[id].Answer == store.AnswerNever {
-			return
-		}
-		h.times++
-		h.hours[at.In(s.loc()).Hour()]++
-		if i := sort.Search(len(h.daily), func(i int) bool { return h.daily[i].Start.After(at) }) - 1; i >= 0 {
-			h.daily[i].Visits++
-		}
-	})
-	if err != nil || sm.Before == nil {
-		return h, err
-	}
-	before, err := s.Store.HeardIn("", sm.From.AddDate(0, 0, -sm.Days), sm.From)
-	if err != nil {
-		return h, err
-	}
-	if before, err = s.notRuledOut(before); err != nil {
-		return h, err
-	}
-	for _, b := range before {
-		h.before += b.Times
-	}
-	return h, nil
-}
-
-func (s *Server) summaryFacts(d *summaryData, sm stats.Summary, heard heardDays) {
+func (s *Server) summaryFacts(d *summaryData, sm stats.Summary) {
 	add := func(name string, now int, then func(stats.Totals) int) {
 		f := fact{Name: name, Value: strconv.Itoa(now)}
 		if sm.Before != nil && then != nil {
@@ -443,38 +387,42 @@ func (s *Server) summaryFacts(d *summaryData, sm stats.Summary, heard heardDays)
 		}
 		d.Facts = append(d.Facts, f)
 	}
+	add("Detections", sm.Detections(), stats.Totals.Detections)
+	add("Species", sm.Species, func(t stats.Totals) int { return t.Species })
 	add("Visits counted", sm.Visits, func(t stats.Totals) int { return t.Visits })
-	add("Times heard", heard.times, func(stats.Totals) int { return heard.before })
-	add("Species seen", sm.Species, func(t stats.Totals) int { return t.Species })
-	seen := map[string]bool{}
+	add("Times heard", sm.Heard, func(t stats.Totals) int { return t.Heard })
 	for _, r := range sm.Table {
-		seen[r.Species] = true
-	}
-	for _, h := range heard.species {
-		if !seen[h.Species] {
+		if r.Visits == 0 {
 			d.HeardOnly++
 		}
 	}
-	add("Heard only", d.HeardOnly, nil)
 	if !d.One {
 		add("Days watched", sm.Watched, func(t stats.Totals) int { return t.Watched })
-		d.FactsNote = fmt.Sprintf("Watched means a visit of any kind was recorded that day: %d of %s.", sm.Watched, plural(sm.Days, "day", "days"))
+		d.FactsNote = fmt.Sprintf("Watched means a visit or a sound of any kind was recorded that day: %d of %s.", sm.Watched, plural(sm.Days, "day", "days"))
 	}
 	if sm.Before != nil && sm.To.Equal(s.startOfDay(s.now())) {
 		d.FactsNote = strings.TrimSpace(d.FactsNote + " Today is not over yet.")
 	}
-	switch {
-	case sm.Waiting == 1:
-		d.Waiting = "1 visit is waiting for your check and is not counted here."
-	case sm.Waiting > 1:
-		d.Waiting = fmt.Sprintf("%d visits are waiting for your check and are not counted here.", sm.Waiting)
+	var waiting []string
+	if sm.Waiting > 0 {
+		waiting = append(waiting, plural(sm.Waiting, "visit", "visits"))
+	}
+	if sm.HeardWaiting > 0 {
+		waiting = append(waiting, plural(sm.HeardWaiting, "sound heard", "sounds heard"))
+	}
+	if len(waiting) > 0 {
+		verb := " are"
+		if sm.Waiting+sm.HeardWaiting == 1 {
+			verb = " is"
+		}
+		d.Waiting = strings.Join(waiting, " and ") + verb + " waiting for your check and not counted here."
 	}
 }
 
-// summaryRows lists every species seen, most visits first, then those only
-// heard, the most often heard first. Each says when it was first and last seen
+// summaryRows lists every species that counted, seen or heard, most visits
+// first, then the most often heard. Each says when it was first and last seen
 // or heard.
-func (s *Server) summaryRows(d *summaryData, sm stats.Summary, heard heardDays) {
+func (s *Server) summaryRows(d *summaryData, sm stats.Summary) {
 	when := func(t time.Time) [2]string {
 		t = t.In(s.loc())
 		switch {
@@ -485,30 +433,10 @@ func (s *Server) summaryRows(d *summaryData, sm stats.Summary, heard heardDays) 
 		}
 		return [2]string{t.Format(dateFormat), t.Format(clockFmt)}
 	}
-	at := map[string]int{}
 	for _, r := range sm.Table {
-		at[r.Species] = len(d.Rows)
 		d.Rows = append(d.Rows, summaryRow{species: r.Species, Name: s.name(r.Species), Sci: s.sci(r.Species), Link: speciesLink(r.Species),
-			Visits: r.Visits, Days: r.Days, first: r.First, last: r.Last})
-	}
-	for _, h := range heard.species {
-		i, ok := at[h.Species]
-		if !ok {
-			i = len(d.Rows)
-			d.Rows = append(d.Rows, summaryRow{species: h.Species, Name: s.name(h.Species), Sci: s.sci(h.Species), Link: speciesLink(h.Species),
-				first: h.First, last: h.Last})
-		}
-		row := &d.Rows[i]
-		row.Heard = h.Times
-		if h.First.Before(row.first) {
-			row.first = h.First
-		}
-		if h.Last.After(row.last) {
-			row.last = h.Last
-		}
-	}
-	for i := range d.Rows {
-		d.Rows[i].First, d.Rows[i].Last = when(d.Rows[i].first), when(d.Rows[i].last)
+			Visits: r.Visits, Heard: r.Heard, Days: r.Days, first: r.First, last: r.Last,
+			First: when(r.First), Last: when(r.Last)})
 	}
 }
 
@@ -548,7 +476,7 @@ func (s *Server) summarySun(d *summaryData, sm stats.Summary, where *stats.Where
 }
 
 func (s *Server) summaryDawn(d *summaryData, sm stats.Summary, where *stats.Where) {
-	d.DawnIntro = fmt.Sprintf("Birds heard from %s before sunrise to %d minutes after, named from sound alone. They are not counted as visits.",
+	d.DawnIntro = fmt.Sprintf("Birds heard from %s before sunrise to %d minutes after, named from sound alone. Only species you said yes to are listed.",
 		length(stats.DawnBefore), int(stats.DawnAfter/time.Minute))
 	switch {
 	case !sm.Listened:

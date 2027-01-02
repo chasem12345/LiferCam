@@ -47,6 +47,7 @@ type speciesData struct {
 	RefPic                bool
 	Visits, Days          int
 	HeardN                int    // times heard
+	HeardWaiting          bool   // heard, and the species has no yes yet: it does not count
 	HeardAgo              string // when last heard, "5 min ago"
 	Numbers               []bigNum
 	Share                 string // what the label rests on
@@ -103,7 +104,7 @@ func (s *Server) species(w http.ResponseWriter, r *http.Request) {
 	if wasHeard {
 		v := s.heardView(heard, "Mon 2 Jan 2006, 3:04 pm")
 		d.Heard = &v
-		d.HeardN, d.HeardAgo = heard.Times, agoText(heard.Last, s.now(), s.loc())
+		d.HeardN, d.HeardAgo, d.HeardWaiting = heard.Times, agoText(heard.Last, s.now(), s.loc()), !heard.Counted
 	}
 	if d.Sounds, d.Never, err = s.speciesSoundsOf(id, pg.Next); err != nil {
 		fail(w, err)
@@ -128,16 +129,17 @@ func (s *Server) species(w http.ResponseWriter, r *http.Request) {
 		}
 		d.Charts[0].Chart.shade(s.sunOn(s.startOfDay(s.now())))
 	}
-	if f.Visits > 0 {
+	// The days heard count towards how regular it is, once they count.
+	if f.Regularity != stats.NoLabel {
 		d.Regularity = regularityText(f.Regularity)
+		d.Share = fmt.Sprintf("In the last %d days, seen or heard on %d of the %s with a visit or a sound of any kind.",
+			stats.Window, f.SeenDays, plural(f.WatchedDays, "day", "days"))
+	}
+	if f.Visits > 0 {
 		d.Typical = s.typical(f.HoursAll)
 		d.First = f.First.In(s.loc()).Format("Mon 2 Jan 2006, 3:04 pm")
 		d.Last = f.Last.In(s.loc()).Format("Mon 2 Jan 2006, 3:04 pm")
 		d.LastAgo = agoText(f.Last, s.now(), s.loc())
-		if f.Regularity != stats.NoLabel {
-			d.Share = fmt.Sprintf("In the last %d days, seen on %d of the %s with a visit of any kind.",
-				stats.Window, f.SeenDays, plural(f.WatchedDays, "day", "days"))
-		}
 		newest, err := s.Store.NewestCounted(id, newestShown)
 		if err != nil {
 			fail(w, err)
@@ -184,7 +186,11 @@ func (s *Server) speciesNumbers(f stats.Figures, heard store.HeardSpecies, wasHe
 		out = append(out, bigNum{Label: "Visits", Value: strconv.Itoa(f.Visits), Class: "seen"})
 	}
 	if wasHeard {
-		out = append(out, bigNum{Label: "Times heard", Value: strconv.Itoa(heard.Times), Class: "heard"})
+		n := bigNum{Label: "Times heard", Value: strconv.Itoa(heard.Times), Class: "heard"}
+		if !heard.Counted {
+			n.Label, n.Note = "Times heard, waiting", "Not counted until you say yes on the Check page."
+		}
+		out = append(out, n)
 	}
 	if f.Visits > 0 {
 		out = append(out, bigNum{Label: "Days seen", Value: strconv.Itoa(f.Days)}, when("First seen", f.First), ago("Last seen", f.Last))

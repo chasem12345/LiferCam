@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"lifercam/internal/stats"
+	"lifercam/internal/store"
 	"lifercam/internal/sun"
 )
 
@@ -105,8 +106,12 @@ func (s *Server) summaryRibbons(d *summaryData, sm stats.Summary, today *daySun)
 	if err != nil {
 		return err
 	}
+	fe, err := s.Store.Feeder()
+	if err != nil {
+		return err
+	}
 	for _, h := range runs {
-		if !h.NotBird {
+		if !h.NotBird && fe[h.Species].Answer == store.AnswerYes {
 			heard[h.Species] = append(heard[h.Species], h.Start)
 		}
 	}

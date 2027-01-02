@@ -40,6 +40,9 @@ const dayOfSounds = "/heard?day=2026-12-23"
 
 func TestTheDaysSoundsOpenToEachRun(t *testing.T) {
 	f := newFixture(t)
+	if err := f.st.SetFeeder("jay", store.AnswerYes); err != nil {
+		t.Fatal(err)
+	}
 	a := f.record(t, f.r1, "jay", time.Minute)
 	f.hear(t, f.r1, "jay", 2*time.Minute) // no recording
 	f.record(t, f.r2, "card", 4*time.Hour)
@@ -47,8 +50,9 @@ func TestTheDaysSoundsOpenToEachRun(t *testing.T) {
 
 	_, body := get(t, f.srv, "/")
 	want(t, "day page", body, `&times; 2</span><span class="dim">last at 10:02 am`, `href="/heard?day=2026-12-23&amp;id=jay#s-jay">Listen</a>`, "The sounds of this day")
-	if strings.Contains(body, "<audio") {
-		t.Error("the day page, which reloads itself, holds players")
+	// The feed plays the sounds too, so the page never reloads in the middle of one.
+	if !strings.Contains(body, "<audio") || strings.Contains(body, `http-equiv="refresh"`) {
+		t.Error("the day page has no players, or reloads itself in the middle of a sound")
 	}
 	_, body = get(t, f.srv, dayOfSounds+"&id=jay")
 	want(t, "sounds page", body, `id="s-jay" style="margin-top:12px" open>`, `id="s-card" style="margin-top:12px">`,

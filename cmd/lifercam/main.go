@@ -494,6 +494,13 @@ func run() error {
 	}
 	defer st.Close()
 	st.SetLog(log)
+	// Once in a database's life: the birds heard before they counted are not
+	// handed to the owner to check.
+	if n, ran, err := st.AnswerHeardOnce(); err != nil {
+		return err
+	} else if ran && n > 0 {
+		log.Info("birds heard now count: species already heard were answered yes once, so they do not wait on Check", "species", n)
+	}
 	st.SetClipFolder(cfg.ClipFolder)
 	names, err := birdid.ReadNames(cfg.Names)
 	if err != nil {

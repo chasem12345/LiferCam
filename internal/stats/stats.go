@@ -14,8 +14,8 @@ import (
 const (
 	// Window is how many days, today included, "how regular" looks at.
 	Window = 30
-	// MinWatchedDays is how many days with any visit the window needs before a
-	// species gets a label.
+	// MinWatchedDays is how many days with any visit or sound the window needs
+	// before a species gets a label.
 	MinWatchedDays = 7
 	// The least share of watched days a species is seen on for each label;
 	// below OccasionalShare it is rare.
@@ -95,14 +95,15 @@ func (r *Recent) in(day time.Time) bool {
 	return n >= 0 && n < Window
 }
 
-// Watched notes that a visit of any kind was recorded at this time.
+// Watched notes that a visit or a detection heard, of any kind, was recorded
+// at this time.
 func (r *Recent) Watched(at time.Time) {
 	if d := date(at, r.loc); r.in(d) {
 		r.watched[d] = true
 	}
 }
 
-// Seen notes a counted visit of a species.
+// Seen notes a counted visit of a species, or a counted detection heard.
 func (r *Recent) Seen(species string, at time.Time) {
 	d := date(at, r.loc)
 	if !r.in(d) {
@@ -139,29 +140,47 @@ type Figures struct {
 	MonthsAll [12]int // every visit, by month of the year, January first
 
 	WatchedDays int // of the last 30, those with any recorded visit
-	SeenDays    int // of the last 30, those with one of these visits
+	SeenDays    int // of the last 30, those it was seen or heard on (counted)
 	Regularity  Regularity
-	BackAfter   int // when seen today after BackAfterDays or more, the gap; else 0
+	BackAfter   int // when seen or heard today after BackAfterDays or more, the gap; else 0
 }
 
 // Tally builds Figures from visits handed to it one at a time, in any order.
+// Counted detections of a bird heard (Heard) add no visit, but their days
+// count as days it came: for the regularity and for "back after".
 type Tally struct {
 	loc      *time.Location
 	recent   *Recent
 	f        Figures
 	days     map[time.Time]bool
-	perDay   [Window]int // by age in days, 0 is today
-	perMonth [Months]int // by age in months
-	previous time.Time   // the newest day with a visit before today
+	perDay   [Window]int        // by age in days, 0 is today
+	perMonth [Months]int        // by age in months
+	previous time.Time          // the newest day seen or heard before today
+	present  map[time.Time]bool // the days seen or heard
 }
 
 // NewTally makes an empty Tally as of now.
 func NewTally(now time.Time, loc *time.Location) *Tally {
-	return &Tally{loc: loc, recent: NewRecent(now, loc), days: map[time.Time]bool{}}
+	return &Tally{loc: loc, recent: NewRecent(now, loc), days: map[time.Time]bool{}, present: map[time.Time]bool{}}
 }
 
-// Watched notes that a visit of any kind was recorded at this time.
+// Watched notes that a visit or a detection heard, of any kind, was recorded
+// at this time.
 func (t *Tally) Watched(at time.Time) { t.recent.Watched(at) }
+
+// came notes a day the species was seen or heard.
+func (t *Tally) came(at time.Time) {
+	day := date(at, t.loc)
+	t.present[day] = true
+	if day.Before(t.recent.today) && day.After(t.previous) {
+		t.previous = day
+	}
+	t.recent.Seen("", at)
+}
+
+// Heard adds a counted detection of a bird heard: the day counts as one it
+// came, and no visit is added.
+func (t *Tally) Heard(at time.Time) { t.came(at) }
 
 // Count adds a counted visit.
 func (t *Tally) Count(start, end time.Time) {
@@ -177,11 +196,8 @@ func (t *Tally) Count(start, end time.Time) {
 	t.days[day] = true
 	t.f.HoursAll[local.Hour()]++
 	t.f.MonthsAll[local.Month()-1]++
-	if day.Before(today) && day.After(t.previous) {
-		t.previous = day
-	}
+	t.came(start)
 	if age := daysBetween(day, today); t.recent.in(day) {
-		t.recent.Seen("", start)
 		t.perDay[age]++
 		t.f.Hours30[local.Hour()]++
 		if age == 0 {
@@ -212,7 +228,7 @@ func (t *Tally) Figures() Figures {
 	}
 	f.WatchedDays, f.SeenDays = len(t.recent.watched), len(t.recent.seen[""])
 	f.Regularity = t.recent.Label("")
-	if t.days[t.recent.today] && !t.previous.IsZero() {
+	if t.present[t.recent.today] && !t.previous.IsZero() {
 		if n := daysBetween(t.previous, t.recent.today); n >= BackAfterDays {
 			f.BackAfter = n
 		}
@@ -224,14 +240,33 @@ func (t *Tally) Figures() Figures {
 func windowStart(now time.Time) time.Time { return now.AddDate(0, 0, -Window-2) }
 
 // Load returns the figures of a species, or with species "" of the whole
-// feeder, across the live runs as of now.
+// feeder, across the live runs as of now. Its counted detections heard count
+// for the days it came; a day with a detection heard of any kind is a day
+// watched, as one with a visit is.
 func Load(st *store.Store, species string, now time.Time, loc *time.Location) (Figures, error) {
 	t := NewTally(now, loc)
-	if err := st.EachStart("", windowStart(now), time.Time{}, t.Watched); err != nil {
+	if err := watchedDays(st, windowStart(now), time.Time{}, t.Watched); err != nil {
 		return Figures{}, err
 	}
 	if err := st.EachCounted("", species, time.Time{}, time.Time{}, func(v store.Counted) { t.Count(v.Start, v.End) }); err != nil {
 		return Figures{}, err
 	}
+	err := st.EachHeard(time.Time{}, time.Time{}, func(h store.Counted) {
+		if species == "" || h.Species == species {
+			t.Heard(h.Start)
+		}
+	})
+	if err != nil {
+		return Figures{}, err
+	}
 	return t.Figures(), nil
+}
+
+// watchedDays calls fn with the start of every visit and of every detection
+// heard in [from, to), counted or not.
+func watchedDays(st *store.Store, from, to time.Time, fn func(time.Time)) error {
+	if err := st.EachStart("", from, to, fn); err != nil {
+		return err
+	}
+	return st.EachHeardStart(from, to, fn)
 }

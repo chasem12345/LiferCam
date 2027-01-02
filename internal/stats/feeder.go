@@ -10,7 +10,7 @@ import (
 // one pass.
 type Feeder struct {
 	// Species has each species with a counted visit: the same figures Load gives
-	// for it.
+	// for it, the days it was heard included.
 	Species map[string]Figures
 	// Newest is the newest visit that has closed and has a name, counted or not;
 	// its Species is "" when there is none.
@@ -39,6 +39,19 @@ func LoadFeeder(st *store.Store, now time.Time, loc *time.Location) (Feeder, err
 			tallies[v.Species] = t
 		}
 		t.Count(v.Start, v.End)
+	})
+	if err != nil {
+		return Feeder{}, err
+	}
+	// The days heard count for the species seen, as on their pages. A species
+	// only heard has no entry: Species stays the species with a visit.
+	if err := st.EachHeardStart(from, time.Time{}, all.Watched); err != nil {
+		return Feeder{}, err
+	}
+	err = st.EachHeard(time.Time{}, time.Time{}, func(h store.Counted) {
+		if t := tallies[h.Species]; t != nil {
+			t.Heard(h.Start)
+		}
 	})
 	if err != nil {
 		return Feeder{}, err

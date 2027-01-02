@@ -68,7 +68,7 @@ blueprint:
           multiple: true
           mode: list
           options:
-            - label: A new species, not yet on your feeder list
+            - label: A new species, not yet on your feeder list (seen, or heard with the Bird heard event)
               value: new_species
             - label: A species back after a week or more away
               value: back
@@ -150,6 +150,7 @@ trigger_variables:
 
 triggers:
   - trigger: event.received
+    id: visit
     target:
       entity_id: !input visit_entity
     options:
@@ -159,6 +160,7 @@ triggers:
         - back
         - test
   - trigger: event.received
+    id: heard
     enabled: "{{ heard_chosen | count > 0 }}"
     target:
       entity_id: !input heard_entity
@@ -167,6 +169,7 @@ triggers:
         - heard
         - first_heard
         - heard_back
+        - new_species
 
 variables:
   heard_entity: !input heard_entity
@@ -233,6 +236,7 @@ actions:
         {%- endif %}
       message: >-
         {% if kind == 'test' %}Test alert from LiferCam: {{ species }}
+        {%- elif kind == 'new_species' and trigger.id == 'heard' %}Heard, new at your feeder: {{ species }}
         {%- elif kind == 'new_species' %}New at your feeder: {{ species }}
         {%- elif kind == 'back' %}Back at your feeder: {{ species }}
         {%- elif kind == 'first_heard' %}Heard for the first time: {{ species }}
@@ -241,7 +245,7 @@ actions:
         {%- else %}{{ species }} at the feeder
         {%- endif %}
       image: >-
-        {% if kind in ['heard', 'first_heard', 'heard_back'] %}
+        {% if trigger.id == 'heard' %}
         {% elif picture == 'entity' and picture_entity | count > 0 %}/api/image_proxy/{{ picture_entity | first }}
         {% elif picture == 'url' %}{{ trigger.to_state.attributes.picture_url | default('', true) }}
         {% endif %}

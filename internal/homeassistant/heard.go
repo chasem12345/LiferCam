@@ -1,9 +1,12 @@
 package homeassistant
 
 // Birds heard: the Bird heard event, the Last heard sensor and the heard
-// figures. A heard bird is not a visit: it joins no list and gets no species
-// sensor of its own. A species the owner ruled out at the feeder is left out,
-// as on the pages.
+// figures. A detection heard is a full detection, as a visit is: a species
+// first heard waits for the owner's yes on Check as one first seen does, and
+// the Bird heard event then says new_species (at most once a day, as visits
+// do). Only species seen have a species sensor; what was heard is in its
+// attributes. A species the owner ruled out at the feeder is left out, as on
+// the pages.
 
 import (
 	"math"
@@ -79,13 +82,19 @@ type heardBird struct {
 // noHeard is the state of Last heard when nothing has been heard.
 func noHeard() []byte { return []byte(`{"common_name":null}`) }
 
-func (s *session) heardBirdOf(h store.Heard) (heardBird, error) {
-	seen, err := s.b.o.Store.NewestCounted(h.Species, 1)
-	if err != nil {
-		return heardBird{}, err
+// heardBirdOf says what is said of a run. on_list is true when the species is
+// on the feeder list: answered yes, or with a visit that counted.
+func (s *session) heardBirdOf(h store.Heard, feeder map[string]store.FeederRow) (heardBird, error) {
+	onList := feeder[h.Species].Answer == store.AnswerYes
+	if !onList {
+		seen, err := s.b.o.Store.NewestCounted(h.Species, 1)
+		if err != nil {
+			return heardBird{}, err
+		}
+		onList = len(seen) > 0
 	}
 	b := heardBird{SpeciesID: h.Species, Common: s.b.o.Names.Common(h.Species), Scientific: s.b.o.Names.Scientific(h.Species),
-		Camera: h.Camera, When: h.Start.In(s.b.o.Loc).Format(time.RFC3339), Sure: math.Round(h.P*1000) / 1000, OnList: len(seen) > 0, Path: "/heard"}
+		Camera: h.Camera, When: h.Start.In(s.b.o.Loc).Format(time.RFC3339), Sure: math.Round(h.P*1000) / 1000, OnList: onList, Path: "/heard"}
 	if b.Common == "" {
 		b.Common = h.Species
 	}
@@ -130,9 +139,19 @@ func (s *session) heardEvents() (fired bool, err error) {
 		case stats.BackAfter(before, h.Start, s.b.o.Loc) > 0:
 			kind = EventHeardBack
 		}
-		bd, err := s.heardBirdOf(h)
+		bd, err := s.heardBirdOf(h, feeder)
 		if err != nil {
 			return fired, err
+		}
+		if !bd.OnList {
+			// Waiting for the owner's yes, as a species first seen does: "new
+			// species" once a day at most, shared with its visits.
+			if last, said := s.b.saidNew[h.Species]; !said || h.Start.Sub(last) >= newEvery || h.Start.Before(last) {
+				kind = EventNewSpecies
+				s.b.saidNew[h.Species] = h.Start
+			}
+		} else {
+			delete(s.b.saidNew, h.Species)
 		}
 		if err := s.send(s.t.of(keyLastHeard), marshal(bd)); err != nil {
 			return fired, err
@@ -140,6 +159,9 @@ func (s *session) heardEvents() (fired bool, err error) {
 		m := fields(marshal(bd))
 		m["event_type"] = kind
 		m["earlier"] = s.b.earlier(h.Species, now)
+		if kind == EventNewSpecies {
+			m["path"] = "/check" // the yes is given there
+		}
 		if err := s.publish(s.t.of(keyHeard), marshal(m), false); err != nil {
 			return fired, err
 		}
@@ -152,8 +174,8 @@ func (s *session) heardEvents() (fired bool, err error) {
 
 // heardFigures are how often each species was heard, for the sensors.
 type heardFigures struct {
-	week, month map[string]int
-	today       int // species heard today
+	week, month, byDay map[string]int // byDay: today
+	today              int            // species heard today
 }
 
 // refreshHeard sends Last heard and works out the heard figures.
@@ -178,7 +200,7 @@ func (s *session) refreshHeard(feeder map[string]store.FeederRow) (f heardFigure
 	if err != nil {
 		return f, err
 	}
-	f.today = len(today)
+	f.today, f.byDay = len(today), today
 	if f.week, err = since(7); err != nil {
 		return f, err
 	}
@@ -193,7 +215,7 @@ func (s *session) refreshHeard(feeder map[string]store.FeederRow) (f heardFigure
 		if feeder[h.Species].Answer == store.AnswerNever {
 			continue
 		}
-		bd, err := s.heardBirdOf(h)
+		bd, err := s.heardBirdOf(h, feeder)
 		if err != nil {
 			return f, err
 		}
@@ -207,6 +229,7 @@ func (s *session) refreshHeard(feeder map[string]store.FeederRow) (f heardFigure
 func (s *session) addHeard(state []byte, id string, f heardFigures) ([]byte, error) {
 	m := fields(state)
 	m["heard_7d"], m["heard_30d"], m["last_heard"] = f.week[id], f.month[id], nil
+	m["heard_today"] = f.byDay[id]
 	end, ok, err := s.b.o.Store.HeardUntil(id)
 	if err != nil {
 		return nil, err

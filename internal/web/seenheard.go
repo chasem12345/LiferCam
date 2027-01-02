@@ -1,12 +1,14 @@
 package web
 
 // Seen and heard side by side: the species tiles of Today and the Feeder list,
-// and the small words they share. A bird heard is still not a visit (heard.go);
-// here the two are only shown as equals.
+// and the small words they share. A detection heard counts as a visit does
+// (heard.go), so a species only heard is an ordinary tile with a heard pill;
+// one still waiting for the owner's yes says so.
 
 import (
 	"fmt"
 	"net/url"
+	"sort"
 	"strconv"
 	"time"
 )
@@ -20,7 +22,8 @@ type tileView struct {
 	RefPic    bool   // Pic is a reference photo, not this feeder's
 	Seen      int    // visits that counted
 	Heard     int    // times heard
-	HeardOnly bool   // heard, with no visit that counted
+	HeardOnly bool   // heard, with no visit (a drawing of sound stands in for a picture)
+	Waiting   bool   // its species has no yes yet: these do not count
 	Note      string // "up to 6 at once"
 	When      string // "last seen 9:20 am", "seen 2 h ago · heard 5 min ago"
 	BackAfter int    // on Today: days since it was last seen, 0 when not "back"
@@ -83,13 +86,14 @@ func (s *Server) seenTile(sp speciesView) tileView {
 
 // heardTile is a species heard and not seen.
 func (s *Server) heardTile(h heardView) tileView {
-	return tileView{id: h.id, Name: h.Name, Sci: h.Sci, Page: h.Link, Heard: h.N, HeardOnly: true, lastHeard: h.last}
+	return tileView{id: h.id, Name: h.Name, Sci: h.Sci, Page: h.Link, Heard: h.N, HeardOnly: true, Waiting: h.Waiting, lastHeard: h.last}
 }
 
-// joinHeard puts what was heard into tiles of the species seen, and adds a tile
-// for each species only heard, after them, the most often heard first (the
-// order heard comes in). Tiles with no picture of the feeder get a reference
-// photo when one is kept.
+// joinHeard puts what was heard into the tiles of the species seen, and adds a
+// tile for each species only heard, the most often heard first (the order
+// heard comes in). Tiles that count come first, those waiting for a yes after
+// them. Tiles with no picture of the feeder get a reference photo when one is
+// kept.
 func (s *Server) joinHeard(tiles []tileView, heard []heardView) []tileView {
 	at := map[string]int{}
 	for i, t := range tiles {
@@ -97,11 +101,15 @@ func (s *Server) joinHeard(tiles []tileView, heard []heardView) []tileView {
 	}
 	for _, h := range heard {
 		if i, ok := at[h.id]; ok {
-			tiles[i].Heard, tiles[i].lastHeard = h.N, h.last
+			// What counts and what waits are not added together.
+			if tiles[i].Waiting == h.Waiting {
+				tiles[i].Heard, tiles[i].lastHeard = h.N, h.last
+			}
 			continue
 		}
 		tiles = append(tiles, s.heardTile(h))
 	}
+	sort.SliceStable(tiles, func(i, j int) bool { return !tiles[i].Waiting && tiles[j].Waiting })
 	for i := range tiles {
 		if tiles[i].Pic == "" {
 			if tiles[i].Pic = s.refPhoto(tiles[i].id); tiles[i].Pic != "" {
@@ -140,6 +148,8 @@ a.stat:hover { border-color: var(--accent); }
 .tile .when { font-size: 12px; color: var(--dim); font-variant-numeric: tabular-nums; }
 .flag { position: absolute; left: 8px; top: 8px; font-size: 11px; font-weight: 700; padding: 3px 8px; border-radius: 999px; background: var(--heard-bg); color: var(--heard-text); box-shadow: 0 0 0 1px var(--card); }
 .flag.back { left: auto; right: 8px; background: var(--soft); color: var(--accent); }
+.flag.wait { background: var(--warn-bg); color: var(--warn); }
+.tile.waiting { border-style: dashed; }
 .flag.ref { top: auto; bottom: 8px; background: #000a; color: #fff; font-weight: 500; }
 .nopic { display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; color: var(--dim); }
 .nopic svg { width: 34%; height: auto; opacity: .45; }
@@ -158,9 +168,9 @@ a.stat:hover { border-color: var(--accent); }
 
 // tileTmpl draws one tile. The picture leads to the visit it is from, the
 // rest to the species' page.
-const tileTmpl = `{{define "tile"}}<article class="tile{{if .HeardOnly}} heardonly{{end}}"{{if .Find}} data-find="{{.Find}}"{{end}}{{if .Hidden}} hidden{{end}}>
+const tileTmpl = `{{define "tile"}}<article class="tile{{if .HeardOnly}} heardonly{{end}}{{if .Waiting}} waiting{{end}}"{{if .Find}} data-find="{{.Find}}"{{end}}{{if .Hidden}} hidden{{end}}>
 <a class="pic" href="{{at (or .PicLink .Page)}}"{{if .Pic}}{{else}} aria-hidden="true" tabindex="-1"{{end}}>{{if .Pic}}<img src="{{at .Pic}}" alt="{{if .RefPic}}Reference photo of {{.Name}}{{else}}{{.Name}}{{end}}" loading="lazy">{{else}}<span class="nopic">{{if .HeardOnly}}` + soundIcon + `{{else}}` + birdIcon + `{{end}}</span>{{end}}
-{{if .HeardOnly}}<span class="flag">Heard only</span>{{end}}{{if .BackAfter}}<span class="flag back">Back after {{.BackAfter}} days</span>{{end}}{{if .RefPic}}<span class="flag ref">Reference photo</span>{{end}}</a>
+{{if .Waiting}}<span class="flag wait">Waiting for your yes</span>{{end}}{{if .BackAfter}}<span class="flag back">Back after {{.BackAfter}} days</span>{{end}}{{if .RefPic}}<span class="flag ref">Reference photo</span>{{end}}</a>
 <a class="body" href="{{at .Page}}"><span class="name">{{.Name}}</span>{{if .Sci}}<span class="sci">{{.Sci}}</span>{{end}}
 <span class="pills">{{if .Seen}}<span class="pill seen">seen &times; {{.Seen}}</span>{{end}}{{if .Heard}}<span class="pill heard">heard &times; {{.Heard}}</span>{{end}}{{with .Regularity}}<span class="tag">{{.}}</span>{{end}}</span>
 {{with .Spark}}<svg class="spark" width="84" height="22" viewBox="0 0 84 22" role="img" aria-label="{{.Label}}"><title>{{.Label}}</title><polyline points="{{.Points}}"/><circle cx="{{.LastX}}" cy="{{.LastY}}" r="2"/></svg>{{end}}

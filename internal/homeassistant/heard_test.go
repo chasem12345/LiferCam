@@ -51,7 +51,7 @@ func TestTheHeardEntitiesAreDescribed(t *testing.T) {
 	r.up()
 	box, d := r.box(), r.discovery()
 	for key, want := range map[string]map[string]any{
-		"bird_heard":          {"platform": "event", "name": "Bird heard", "state_topic": "lifercam/" + box + "/bird_heard", "event_types": []any{"heard", "first_heard", "heard_back"}},
+		"bird_heard":          {"platform": "event", "name": "Bird heard", "state_topic": "lifercam/" + box + "/bird_heard", "event_types": []any{"heard", "first_heard", "heard_back", "new_species"}},
 		"last_heard":          {"platform": "sensor", "name": "Last heard", "state_topic": "lifercam/" + box + "/last_heard", "json_attributes_topic": "lifercam/" + box + "/last_heard"},
 		"species_heard_today": {"platform": "sensor", "name": "Species heard today", "state_topic": "lifercam/" + box + "/totals"},
 		"bird_visit":          {"platform": "event", "event_types": []any{"visit", "new_species", "back", "test"}},
@@ -83,13 +83,14 @@ func TestABirdHeardFiresOnceInTheQuietTime(t *testing.T) {
 
 	r.hear(r.run, "Back yard", "wren", noon)
 	e := r.saidN("bird_heard", 1)
-	for k, v := range map[string]any{"event_type": "first_heard", "species_id": "wren", "common_name": "Carolina Wren",
-		"scientific_name": "Sci Carolina Wren", "camera": "Back yard", "when": "2026-12-23T12:00:00Z", "sure": 0.877, "on_list": false, "path": "/heard"} {
+	// The wren is heard first and waits for a yes, as a species first seen does.
+	for k, v := range map[string]any{"event_type": "new_species", "species_id": "wren", "common_name": "Carolina Wren",
+		"scientific_name": "Sci Carolina Wren", "camera": "Back yard", "when": "2026-12-23T12:00:00Z", "sure": 0.877, "on_list": false, "path": "/check"} {
 		if e[k] != v {
 			t.Errorf("%s is %v, want %v", k, e[k], v)
 		}
 	}
-	if got := r.kept("last_heard"); got["common_name"] != "Carolina Wren" || got["sure"] != 0.877 || got["event_type"] != nil {
+	if got := r.kept("last_heard"); got["common_name"] != "Carolina Wren" || got["sure"] != 0.877 || got["event_type"] != nil || got["path"] != "/heard" {
 		t.Errorf("last heard %v", got)
 	}
 	// It sings on: nothing more for ten minutes, but Last heard follows.
@@ -97,7 +98,8 @@ func TestABirdHeardFiresOnceInTheQuietTime(t *testing.T) {
 	r.hear(r.run, "Back yard", "wren", noon.Add(9*time.Minute))
 	eventually(t, "last heard moves on", func() bool { return r.kept("last_heard")["when"] == "2026-12-23T12:09:00Z" })
 	r.saidN("bird_heard", 1)
-	// Another species, and another camera, have their own quiet time.
+	// Another species, and another camera, have their own quiet time; a new
+	// species is said once a day.
 	r.hear(r.run, "Back yard", "card", noon.Add(9*time.Minute))
 	if e = r.saidN("bird_heard", 2); e["on_list"] != true || e["event_type"] != "first_heard" {
 		t.Errorf("%v", e)
@@ -113,7 +115,7 @@ func TestABirdHeardFiresOnceInTheQuietTime(t *testing.T) {
 		t.Errorf("%v", e)
 	}
 	// What came before today of this species, for the blueprint's quiet time.
-	want := []any{[]any{660.0, "first_heard", "Back yard"}, []any{120.0, "heard", "Front"}}
+	want := []any{[]any{660.0, "new_species", "Back yard"}, []any{120.0, "heard", "Front"}}
 	if !reflect.DeepEqual(e["earlier"], want) {
 		t.Errorf("earlier %v", e["earlier"])
 	}
@@ -127,6 +129,7 @@ func TestABirdHeardFiresOnceInTheQuietTime(t *testing.T) {
 
 func TestABirdHeardAgainAfterAWhileSaysSo(t *testing.T) {
 	r := newRig(t)
+	r.yes("wren")
 	old := store.NewRunID(noon.AddDate(0, 0, -20), "live")
 	if err := r.st.BeginRun(store.Run{ID: old, Started: noon.AddDate(0, 0, -20), Mode: "live", Source: "feeder"}); err != nil {
 		t.Fatal(err)
@@ -165,13 +168,13 @@ func TestTheSensorsSayWhatWasHeard(t *testing.T) {
 	r.bridge.Apply(r.settings())
 	r.up()
 	card := r.kept("species_card")
-	for k, v := range map[string]any{"heard_7d": 2.0, "heard_30d": 4.0, "last_heard": "2026-12-23T12:00:05Z", "visits_7d": 1.0} {
+	for k, v := range map[string]any{"heard_7d": 2.0, "heard_30d": 4.0, "heard_today": 1.0, "last_heard": "2026-12-23T12:00:05Z", "visits_7d": 1.0} {
 		if card[k] != v {
 			t.Errorf("card %s is %v, want %v", k, card[k], v)
 		}
 	}
 	jay := r.kept("species_jay")
-	if v, has := jay["last_heard"]; !has || v != nil || jay["heard_7d"] != 0.0 || jay["heard_30d"] != 0.0 {
+	if v, has := jay["last_heard"]; !has || v != nil || jay["heard_7d"] != 0.0 || jay["heard_today"] != 0.0 || jay["heard_30d"] != 0.0 {
 		t.Errorf("never heard: %v", jay)
 	}
 	if got := r.kept("totals")["species_heard_today"]; got != 2.0 {
@@ -257,5 +260,31 @@ func TestTheDaysEventsStartAgainAtMidnightAndAreBounded(t *testing.T) {
 	}
 	if got := b.earlier("card", noon.Add(12*time.Hour)); len(got) != 0 {
 		t.Errorf("after midnight: %d", len(got))
+	}
+}
+
+func TestASpeciesFirstHeardIsNewOnceADayUntilTheYes(t *testing.T) {
+	r := newRig(t)
+	r.bridge.Apply(r.settings())
+	r.up()
+	r.hear(r.run, "Back yard", "wren", noon)
+	if e := r.saidN("bird_heard", 1); e["event_type"] != "new_species" || e["path"] != "/check" || e["on_list"] != false {
+		t.Errorf("first heard, no answer: %v", e)
+	}
+	// Past the quiet time, the same day: heard, not new again.
+	r.wait(11 * time.Minute)
+	r.hear(r.run, "Back yard", "wren", noon.Add(11*time.Minute))
+	if e := r.saidN("bird_heard", 2); e["event_type"] != "heard" || e["path"] != "/heard" {
+		t.Errorf("heard again: %v", e)
+	}
+	// After the yes it is on the list.
+	r.yes("wren")
+	r.wait(11 * time.Minute)
+	r.hear(r.run, "Back yard", "wren", noon.Add(22*time.Minute))
+	if e := r.saidN("bird_heard", 3); e["event_type"] != "heard" || e["on_list"] != true {
+		t.Errorf("after the yes: %v", e)
+	}
+	if len(r.events()) != 0 {
+		t.Error("a heard bird fired the visit event")
 	}
 }

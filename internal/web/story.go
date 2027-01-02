@@ -15,7 +15,7 @@ import (
 
 // dayHighlights is the first bird of the day, its busiest hour, and what was
 // new to the feeder or else the rarest visitor. species are the day's counted
-// ones, most visits first.
+// ones, seen or heard.
 func (s *Server) dayHighlights(day time.Time, visits []store.EffVisit, species []speciesView, hours [24]int) ([]fact, error) {
 	var first store.EffVisit
 	for _, e := range visits {
@@ -38,7 +38,7 @@ func (s *Server) dayHighlights(day time.Time, visits []store.EffVisit, species [
 
 	var newNames, old []string
 	for _, sp := range species {
-		_, before, err := s.Store.LastCountedBefore("", sp.id, day)
+		_, before, err := s.Store.LastDetectedBefore("", sp.id, day)
 		if err != nil {
 			return nil, err
 		}

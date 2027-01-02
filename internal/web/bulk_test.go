@@ -56,7 +56,7 @@ func TestSelectAllShownIsWhatTheFilterShows(t *testing.T) {
 		t.Errorf("not named: %d ticked", n)
 	}
 	_, body = get(t, f.srv, "/?day=2026-12-23&camera=nowhere")
-	want(t, "no match", body, "No visit on this day matches.", "Showing 0 of 4")
+	want(t, "no match", body, "Nothing on this day matches.", "Showing 0 of 4")
 }
 
 func TestManyVisitsAreMarkedAndUndoneAtOnce(t *testing.T) {

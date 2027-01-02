@@ -187,7 +187,7 @@ th { font-size: 12px; font-weight: 600; color: var(--dim); }
 .more-links { display: flex; flex-wrap: wrap; gap: 8px 16px; font-size: 14px; margin: 16px 0 0; }
 .back { display: inline-block; margin: 0 0 12px; text-decoration: none; }
 .back:hover { text-decoration: underline; }
-` + tileCSS + `
+` + tileCSS + feedCSS + `
 @media (max-width: 899px) {
   .dayflow { display: flex; flex-direction: column; }
   .dayflow > * { align-self: stretch; }
@@ -237,11 +237,11 @@ const foot = `</main>
 </body></html>`
 
 // markForm is a one-button form that posts to /visit/mark for the visit on show.
-var funcs = template.FuncMap{"plural": plural}
+var funcs = template.FuncMap{"plural": plural, "timesText": timesText}
 
 func mk(name, text string) *pageTmpl {
 	t := template.New(name).Funcs(funcs).Funcs(atFunc(""))
-	return &pageTmpl{base: template.Must(template.Must(template.Must(t.Parse(chartTmpl + tileTmpl + statsTmpl)).Parse(deepLinkTmpl)).Parse(text))}
+	return &pageTmpl{base: template.Must(template.Must(template.Must(t.Parse(chartTmpl + tileTmpl + statsTmpl + feedTmpl)).Parse(deepLinkTmpl)).Parse(text))}
 }
 
 const markForm = `<form method="post" action="{{at "/visit/mark"}}"><input type="hidden" name="run" value="{{.Run}}"><input type="hidden" name="id" value="{{.ID}}"><input type="hidden" name="next" value="{{.Next}}">`
@@ -259,9 +259,10 @@ var dayTmpl = mk("day", noBoxTmpl+head+`
 </div>
 {{if .RunNote}}<p class="dim">{{.RunNote}}<a href="{{at "/"}}">Show the day across every live run</a></p>{{end}}
 <div class="stats">
-  <div class="stat seen"><span class="num">{{.Counted}}</span><span class="lbl">Visits seen</span></div>
-  <div class="stat heard"><span class="num">{{.HeardN}}</span><span class="lbl">Times heard</span></div>
-  <div class="stat"><span class="num">{{.SpeciesN}}</span><span class="lbl">Species</span>{{if .SpeciesN}}<span class="note">{{.SeenN}} seen{{if .HeardOnlyN}}, {{.HeardOnlyN}} heard only{{end}}</span>{{end}}</div>
+  <div class="stat"><span class="num">{{.Detections}}</span><span class="lbl">Detections</span><span class="note">seen and heard, counted</span></div>
+  <div class="stat"><span class="num">{{.SpeciesN}}</span><span class="lbl">Species</span>{{if .SpeciesN}}<span class="note">{{.SeenN}} seen, {{.HeardSpeciesN}} heard</span>{{end}}</div>
+  <div class="stat seen"><span class="num">{{.Counted}}</span><span class="lbl">Seen</span><span class="note">{{plural .Counted "visit" "visits"}}</span></div>
+  <div class="stat heard"><span class="num">{{.HeardN}}</span><span class="lbl">Heard</span><span class="note">{{timesText .HeardN}}</span></div>
   {{if .Waiting}}<a class="stat wait" href="{{at "/check"}}"><span class="num">{{.Waiting}}</span><span class="lbl">Waiting for your yes</span></a>{{else}}<div class="stat"><span class="num">0</span><span class="lbl">Waiting for your yes</span></div>{{end}}
 </div>
 {{if .Live}}<section class="card"><b>Here now</b>
@@ -279,7 +280,7 @@ var dayTmpl = mk("day", noBoxTmpl+head+`
 <div class="tiles">{{range .Tiles}}{{template "tile" .}}{{end}}</div>
 </div>{{end}}
 {{if or .HeardLink .Listening}}<section class="card f-heard"><div class="cardhead"><h2>Heard</h2>{{if .HeardN}}<span class="pill heard">heard &times; {{.HeardN}}</span>{{end}}</div>
-{{if .Heard}}<ul class="rows heardrows">{{range .Heard}}<li><span class="grow"><a href="{{at .Link}}">{{.Name}}</a> <span class="pill heard">&times; {{.N}}</span><span class="dim">last at {{.Last}}</span></span><a class="btn small" href="{{at .Listen}}">Listen</a></li>
+{{if .Heard}}<ul class="rows heardrows">{{range .Heard}}<li><span class="grow"><a href="{{at .Link}}">{{.Name}}</a> <span class="pill heard">&times; {{.N}}</span>{{if .Waiting}}<span class="tag wait">waiting for your yes</span>{{end}}<span class="dim">last at {{.Last}}</span></span><a class="btn small" href="{{at .Listen}}">Listen</a></li>
 {{end}}</ul>{{else}}<p class="empty">Nothing heard on this day.</p>{{end}}
 {{if .HeardLink}}<p class="chartnote"><a href="{{at .HeardLink}}">The sounds of this day</a></p>{{end}}</section>{{end}}
 {{with .Dawn}}<section class="card f-dawn"><h2>Dawn chorus</h2>
@@ -297,6 +298,9 @@ var dayTmpl = mk("day", noBoxTmpl+head+`
 <ul class="visits">{{range .NotBirds}}<li class="unknown"><a href="{{at .Link}}">
   {{if .Pic}}<img src="{{at .Pic}}" alt="" loading="lazy">{{else}}<span class="nopic"></span>{{end}}
   <span><b>{{.Name}}</b><br><span class="dim">you said not a bird</span></span><span class="when">{{.Start}}</span></a></li>{{end}}</ul></details>{{end}}
+{{if and .TakenOut (not .Sel.On)}}<details class="card" style="margin-top:16px"><summary class="linkish">Sounds taken out ({{len .TakenOut}})</summary>
+<ul class="visits">{{range .TakenOut}}{{template "takenout" .}}{{end}}</ul></details>{{end}}
+{{if .SoftRefresh}}`+softRefresh+`{{end}}
 `+foot+dayListTmpl+camerasTmpl)
 
 var visitTmpl = mk("visit", head+`
@@ -361,10 +365,19 @@ var checkTmpl = mk("check", head+`
       <div class="dim">{{if .Sci}}<i>{{.Sci}}</i> · {{end}}{{.Sure}}{{if .NextGuess}} · {{.NextGuess}}{{end}}</div>
       <div class="dim">{{.Visits}} · {{.When}}</div>
     </div>
+  {{if .Sounds}}<div class="csounds">{{range .Sounds}}<figure>{{if .Clean}}<img class="spec" src="{{at .Picture}}" alt="Picture of the sound: {{.Name}}, {{.When}}" width="640" height="160" loading="lazy">
+    <audio controls preload="none" src="{{at .Clean}}" aria-label="Sound of {{.Name}} at {{.When}}"></audio>{{end}}
+    <figcaption class="dim"><span class="pill heard">heard</span> {{.When}} · {{.Sure}} · {{.Camera}}</figcaption></figure>{{end}}</div>{{else if eq .Kind "heard"}}<p class="dim">No recording of it is kept.</p>{{end}}
   <div class="btns" style="margin-top:10px">
     <form method="post" action="{{at "/check/yes"}}"><input type="hidden" name="species" value="{{.Species}}"><input type="hidden" name="kind" value="{{.Kind}}"><input type="hidden" name="next" value="{{$.Next}}">
       <button class="primary">Yes, it comes here</button></form>
-    <details class="more"><summary class="btn">No, it was&hellip;</summary>
+    {{if eq .Kind "heard"}}<details class="more"><summary class="btn">No, it was not&hellip;</summary>
+      <form method="post" action="{{at "/check/no"}}"><input type="hidden" name="species" value="{{.Species}}"><input type="hidden" name="kind" value="{{.Kind}}"><input type="hidden" name="next" value="{{$.Next}}">
+        <div class="row"><button>Not this bird: take its sounds out</button></div>
+        <label class="row"><input type="checkbox" name="never" value="1"> Never name {{.Name}} here</label>
+        <div class="dim">This takes out every sound of {{.Name}} heard so far, on any day. They stay on the page of the day's sounds, where you can put them back.</div>
+      </form>
+    </details>{{else}}<details class="more"><summary class="btn">No, it was&hellip;</summary>
       <form method="post" action="{{at "/check/no"}}"><input type="hidden" name="species" value="{{.Species}}"><input type="hidden" name="kind" value="{{.Kind}}"><input type="hidden" name="next" value="{{$.Next}}">
         {{if $.NamesURL}}<div class="row"><input type="text" name="typed" list="names" placeholder="Type a bird name" autocomplete="off" aria-label="Type a bird name">
           <button name="to" value="typed">Use this name</button></div>{{end}}
@@ -372,18 +385,25 @@ var checkTmpl = mk("check", head+`
         <div class="choices">{{range .Guesses}}<button name="to" value="{{.ID}}">{{.Name}}<span class="p">{{.P}}</span></button>{{end}}</div>{{end}}
         <div class="row"><button name="to" value="unknown">I do not know what it is</button></div>
         <label class="row"><input type="checkbox" name="never" value="1"> Never name {{.Name}} here</label>
-        <div class="dim">This changes every visit of {{.Name}} you have not marked yourself, on any day.</div>
+        <div class="dim">This changes every visit of {{.Name}} you have not marked yourself, on any day.{{if .Sounds}} Its sounds keep waiting for their own answer, unless you tick Never.{{end}}</div>
       </form>
-    </details>
+    </details>{{end}}
   </div>
 </section>
 {{else}}<p>Nothing is waiting for your check.</p>{{end}}
 {{if and .Cards .NamesURL}}<datalist id="names"></datalist><script src="{{at .NamesURL}}" defer></script>{{end}}
+<style>
+.csounds { display: grid; gap: 12px; margin: 12px 0 0; max-width: 640px; }
+.csounds figure { margin: 0; }
+.csounds .spec { display: block; width: 100%; height: auto; aspect-ratio: 4 / 1; object-fit: cover; border-radius: 8px; background: var(--pic); margin-bottom: 4px; }
+.csounds audio { display: block; width: 100%; height: 40px; }
+.csounds figcaption { margin-top: 2px; font-size: 13px; }
+</style>
 `+foot)
 
 var listTmpl = mk("list", head+`
 <div class="dayhead"><div><h1>Feeder list</h1>
-<div class="dim">{{plural .Total "species" "species"}} seen at this feeder{{if .HeardOnly}}, and {{.HeardOnly}} heard only{{end}}.{{if .Waiting}} <a href="{{at "/check"}}">{{.Waiting}} waiting for your check.</a>{{end}}</div></div>
+<div class="dim">{{plural .Total "species" "species"}} on the list{{if .Total}}: {{.Seen}} seen{{if .HeardOnly}}, {{.HeardOnly}} only heard{{end}}{{end}}.{{if .Waiting}} <a href="{{at "/check"}}">{{.Waiting}} waiting for your check.</a>{{end}}</div></div>
 <div class="btns"><a class="btn small" href="{{at "/kept"}}">Kept visits</a>{{if .Total}}<a class="btn small" href="{{at "/list.csv"}}">Save as a file</a>{{end}}</div></div>
 <div class="toolbar">
   <nav class="sorts" aria-label="Show">{{range .ShowLinks}}<a class="btn{{if .Current}} on{{end}}" href="{{at .Link}}"{{if .Current}} aria-current="true"{{end}}>{{.Text}}</a>{{end}}</nav>
@@ -392,8 +412,8 @@ var listTmpl = mk("list", head+`
     <input type="search" id="find" name="q" value="{{.Q}}" autocomplete="off" placeholder="Find a species" aria-label="Find a species"><button>Find</button></form>
 </div>
 <div class="tiles">{{range .Species}}{{template "tile" .}}{{end}}</div>
-{{if .Species}}<p class="empty" id="nomatch"{{if .Shown}} hidden{{end}}>No species matches that.</p>{{else if or .Total .HeardOnly}}<p class="empty">No species is {{.Show}} yet.</p>{{else}}<p class="empty">No species has counted yet.</p>{{end}}
-<p class="chartnote">Seen counts visits that counted. Heard counts birds named from sound alone: a bird heard is not a visit, and heard only means it has not been seen here yet.</p>
+{{if .Species}}<p class="empty" id="nomatch"{{if .Shown}} hidden{{end}}>No species matches that.</p>{{else if .Total}}<p class="empty">No species is {{.Show}} yet.</p>{{else}}<p class="empty">No species has counted yet.</p>{{end}}
+<p class="chartnote">A species is on the list once you said yes to it, seen or heard. Seen counts the visits that counted, heard the times it was heard and counted: a bird named from sound alone, a detection as a visit is.</p>
 {{if .RuledOut}}<h2>Ruled out</h2>
 <p class="dim">These are never named here. A visit of one shows as an unknown bird unless you marked it yourself.</p>
 <section class="card"><ul class="rows">{{range .RuledOut}}<li><span class="grow">{{.Name}} <span class="dim" style="font-weight:400"><i>{{.Sci}}</i> · ruled out {{.When}}</span></span>
@@ -410,7 +430,7 @@ var speciesTmpl = mk("species", aboutTmpl+head+`
   <div class="spsci">{{if .Sci}}<i>{{.Sci}}</i>{{end}}{{if .Regularity}}<span class="tag good">{{.Regularity}}</span>{{end}}</div>
   {{with .Typical}}<p class="typical">{{.}}</p>{{end}}
   {{if .Numbers}}<dl class="spnums">{{range .Numbers}}<div><dd{{with .Class}} class="{{.}}"{{end}}{{with .Note}} title="{{.}}"{{end}}>{{.Value}}</dd><dt>{{.Label}}</dt>{{with .Note}}<div class="spnote">{{.}}</div>{{end}}</div>{{end}}</dl>{{end}}
-  <div class="pills">{{if .Visits}}<span class="pill seen">Seen &times; {{.Visits}}</span>{{end}}{{if .HeardN}}<span class="pill heard">Heard &times; {{.HeardN}}</span>{{end}}{{if not .Visits}}<span class="dim">No visits yet.{{if .HeardN}} Heard only.{{end}}</span>{{end}}</div>
+  <div class="pills">{{if .Visits}}<span class="pill seen">Seen &times; {{.Visits}}</span>{{end}}{{if .HeardN}}<span class="pill heard">Heard &times; {{.HeardN}}</span>{{end}}{{if .HeardWaiting}}<a class="tag wait" href="{{at "/check"}}">waiting for your yes</a>{{end}}{{if not .Visits}}<span class="dim">No visits yet.{{if .HeardN}} Heard only.{{end}}</span>{{end}}</div>
   {{if .Share}}<p class="chartnote">{{.Share}}</p>{{end}}
 </div>
 </section>
