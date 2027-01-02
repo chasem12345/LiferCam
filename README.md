@@ -161,10 +161,19 @@ browser on the same computer; from Windows this reaches the program in WSL.
 - **A visit** (`/visit`): its sightings with their pictures and likeliest
   species, and the marks: Right, Wrong (give the right bird), Not a bird, and
   Clear my mark. **Keep for good** and **Stop keeping**, and a **Save** link for
-  each picture. Under a clip: back and forward 1 s or one frame (also the left
-  and right arrow keys, and `,` and `.`), and **Save this picture**, a PNG of
-  the frame on screen at the video's own size. A browser that cannot play the
-  clip cannot do any of these.
+  each picture. A clip plays on the page with the
+  browser's own controls, and has **Save the clip** and **Scrub / still**.
+- **Scrub / still** (under a visit's clip, and on each card with a clip on
+  **Kept**): a full-screen player. It downloads the whole clip first and plays
+  it from memory, so every seek is instant (if the download fails it plays the
+  file's address directly). Play and pause, back and forward 1 s or one frame,
+  a scrubber, and 1x, 1/2x or 1/4x speed. Keys: space, left and right arrows,
+  `,` and `.`, Escape; the phone's back button closes it too. Zoom up to 8x
+  with two fingers, a double tap or the mouse wheel, and drag to move around.
+  **Save this picture** is a PNG of the frame on screen at the video's own
+  size; when zoomed, **Save the zoomed part** is only what is on screen, in
+  the video's own pixels. A device that cannot play the camera's video
+  (HEVC) says so and offers the clip to download.
 - **Delete** (one visit on its page, or several from Today) asks once, then
   removes the visit, its sightings, pictures and clip for good. A visit kept for
   good must be un-kept first, and one a running camera has not finished cannot

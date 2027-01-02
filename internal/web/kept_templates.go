@@ -1,7 +1,8 @@
 package web
 
 // The Kept page. Play puts the clip where the picture is; without the script it
-// is a link to the visit's page, which has the player.
+// is a link to the visit's page, which has the player. "Scrub / still"
+// (scrub.go) opens the full-screen one.
 
 const keptCSS = `
 .shelf { display: grid; grid-template-columns: repeat(2, minmax(0, 360px)); gap: 12px; }
@@ -43,8 +44,9 @@ var go=v.play();if(go&&go.catch)go.catch(function(){});
 });
 })();
 </script>
-`+foot+`{{define "keptrow"}}<h3>{{if .Page}}<a href="{{at .Page}}">{{.Name}}</a>{{else}}{{.Name}}{{end}}</h3>
+`+scrubTag+foot+`{{define "keptrow"}}<h3>{{if .Page}}<a href="{{at .Page}}">{{.Name}}</a>{{else}}{{.Name}}{{end}}</h3>
 <div class="shelf">{{range .Cards}}<section class="card"><a class="visit" href="{{at .Link}}">{{if .Pic}}<img src="{{at .Pic}}" alt="{{.Name}}" loading="lazy">{{else}}<span class="nopic"></span>{{end}}
   <b>{{if .Label}}{{.Label}}{{else}}{{.Name}}{{end}}</b><span class="dim">{{.When}}</span></a>
-{{if .Clip}}<a class="btn play" href="{{at .Link}}" data-clip="{{at .Clip}}" aria-label="Play the clip of {{.Name}}, {{.When}}">&#9654; Play</a>{{end}}</section>
+{{if .Clip}}<a class="btn play" href="{{at .Link}}" data-clip="{{at .Clip}}" aria-label="Play the clip of {{.Name}}, {{.When}}">&#9654; Play</a>
+<button type="button" class="scrub-open" data-clip="{{at .Clip}}" data-frames="{{at .Frames}}" data-name="{{.Still}}" data-title="{{.Name}}" hidden>Scrub / still</button>{{end}}</section>
 {{end}}</div>{{end}}`)

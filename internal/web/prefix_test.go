@@ -469,7 +469,7 @@ func TestEveryAddressStaysUnderThePrefix(t *testing.T) {
 			// The crawl is only worth something if it got everywhere.
 			for _, start := range []string{"/", "/visit?", "/check", "/list", "/list?", "/species?", "/settings", "/settings/camera",
 				"/summary", "/heard?", "/notices", "/loose", "/runs", "/live", "/?day=2026-12-22", "/?day=2026-12-24",
-				"/kept", "/media/", "/about/photo?", "/list.csv", "/day.csv?", "/names.js?", "/heard/sound?", "/settings/camera/still?",
+				"/kept", "/media/", "/about/photo?", "/list.csv", "/day.csv?", "/names.js?", "/scrub.js?", "/heard/sound?", "/settings/camera/still?",
 				"/live/player.js", "/settings/areas.js", "/settings/window.js", "/live/back%20yard/small/index.m3u8", "/live/back%20yard/small/init-a.mp4",
 				"/live/back%20yard/sharp/sa-0.m4s", "/live/back%20yard/still.jpg"} {
 				if !slices.ContainsFunc(seen, func(u string) bool { return u == start || strings.HasPrefix(u, start) }) {

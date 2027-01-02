@@ -136,6 +136,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /check/no", s.guard(s.checkNo))
 	mux.HandleFunc("POST /check/undo", s.guard(s.checkUndo))
 	mux.HandleFunc("GET /names.js", s.namesJS)
+	mux.HandleFunc("GET /scrub.js", s.scrubJS)
 	mux.HandleFunc("GET /list", s.list)
 	mux.HandleFunc("POST /list/undo", s.guard(s.listUndo))
 	mux.HandleFunc("GET /species", s.species)

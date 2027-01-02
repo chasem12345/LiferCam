@@ -21,6 +21,8 @@ type keptCard struct {
 	Link, Pic string
 	When      string
 	Clip      string // "" for none
+	// The clip's frame times' address and the start of a saved picture's name.
+	Frames, Still string
 }
 
 type keptRow struct {
@@ -34,8 +36,12 @@ type keptData struct {
 }
 
 func (s *Server) keptCard(e store.EffVisit, label, name string) keptCard {
-	return keptCard{Label: label, Name: name, Link: visitLink(store.VisitRef{Run: e.Run, ID: e.ID}),
+	c := keptCard{Label: label, Name: name, Link: visitLink(store.VisitRef{Run: e.Run, ID: e.ID}),
 		Pic: mediaURL(e.BestFile), When: e.Start.In(s.loc()).Format(keptDate), Clip: mediaURL(e.ClipFile)}
+	if e.ClipFile != "" {
+		c.Frames, c.Still = clipFramesLink(e.Run, e.ID), s.stillName(e.Species, e.NotBird, e.Start)
+	}
+	return c
 }
 
 func (s *Server) kept(w http.ResponseWriter, r *http.Request) {
