@@ -71,8 +71,11 @@ const areasTmpl = `{{define "areas"}}{{with .Areas}}
 .area span { position: absolute; left: 0; top: 0; max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; background: #000b; color: #fff; font-size: 12px; padding: 1px 5px; pointer-events: none; }
 .area i { position: absolute; width: 36px; height: 36px; right: -12px; bottom: -12px; cursor: nwse-resize; }
 .area i::after { content: ""; position: absolute; left: 11px; top: 11px; width: 14px; height: 14px; background: #fff; border: 1px solid #000; border-radius: 3px; }
-.arearow { display: flex; gap: 8px; margin: 8px 0; }
-.arearow input[type=text] { flex: 1; }
+.arearow { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
+.arearow input[type=text] { flex: 1; min-width: 0; }
+.arearow .presets { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 6px; }
+.arearow .presets button { min-height: 36px; padding: 4px 12px; font-size: 14px; border-radius: 999px; }
+.arearow .presets button[aria-pressed=true] { border-color: var(--accent); background: var(--soft); }
 </style>
 <section class="card narrow" id="areas" style="margin-top:16px">
 <h2>Areas on the picture</h2>
@@ -84,7 +87,6 @@ const areasTmpl = `{{define "areas"}}{{with .Areas}}
   <input type="hidden" name="next" value="/settings">
   <div class="stage" id="stage"><img id="areapic" alt="The picture from the camera"></div>
   <p class="dim" id="areanote" role="status"></p>
-  <datalist id="areanames"><option value="Feeder"><option value="Bath"><option value="Ground"></datalist>
   <div id="arealist"></div>
   <div class="btns"><button type="button" id="areaadd">Add an area</button><button class="primary">Save areas</button></div>
 </form>
@@ -96,7 +98,7 @@ const areasTmpl = `{{define "areas"}}{{with .Areas}}
 // events, so a mouse, a pen and a finger are one and the same.
 const areasJS = `"use strict";
 (function () {
-  var MAX = 8, MIN = 0.02;
+  var MAX = 8, MIN = 0.02, PRESETS = ["Feeder", "Bath", "Ground"];
   var form = document.getElementById("areaform");
   var stage = document.getElementById("stage"), img = document.getElementById("areapic");
   var list = document.getElementById("arealist"), note = document.getElementById("areanote");
@@ -109,7 +111,7 @@ const areasJS = `"use strict";
   function round(v) { return Math.round(v * 10000) / 10000; }
 
   function nextName() {
-    var names = ["Feeder", "Bath", "Ground"], used = areas.map(function (a) { return a.name.toLowerCase(); });
+    var names = PRESETS, used = areas.map(function (a) { return a.name.toLowerCase(); });
     for (var i = 0; i < names.length; i++) if (used.indexOf(names[i].toLowerCase()) < 0) return names[i];
     var n = areas.length + 1;
     while (used.indexOf("area " + n) >= 0) n++;
@@ -144,9 +146,31 @@ const areasJS = `"use strict";
       input.value = a.name;
       input.maxLength = 30;
       input.required = true;
-      input.setAttribute("list", "areanames");
       input.setAttribute("aria-label", "Name of area " + (n + 1));
-      input.addEventListener("input", function () { a.name = input.value; place(a, a.el); });
+      // The usual names are buttons, not a datalist: phones draw a datalist
+      // see-through over the page.
+      var presets = document.createElement("div");
+      presets.className = "presets";
+      presets.setAttribute("role", "group");
+      presets.setAttribute("aria-label", "Quick names for area " + (n + 1));
+      function pressed() {
+        Array.prototype.forEach.call(presets.children, function (b) {
+          b.setAttribute("aria-pressed", String(b.textContent.toLowerCase() === input.value.trim().toLowerCase()));
+        });
+      }
+      PRESETS.forEach(function (name) {
+        var b = document.createElement("button");
+        b.type = "button";
+        b.textContent = name;
+        b.addEventListener("click", function () {
+          input.value = name;
+          a.name = name;
+          place(a, a.el);
+          pressed();
+        });
+        presets.appendChild(b);
+      });
+      input.addEventListener("input", function () { a.name = input.value; place(a, a.el); pressed(); });
       var del = document.createElement("button");
       del.type = "button";
       del.textContent = "Remove";
@@ -157,6 +181,8 @@ const areasJS = `"use strict";
       });
       row.appendChild(input);
       row.appendChild(del);
+      row.appendChild(presets);
+      pressed();
       list.appendChild(row);
     });
     add.disabled = areas.length >= MAX;
